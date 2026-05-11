@@ -47,7 +47,9 @@ class PolygonApp:
         self.canvas = tk.Canvas(root, bg="white", width=900, height=650,
                                 highlightthickness=0)
         self.canvas.pack(fill=tk.BOTH, expand=True)
-        self.canvas.bind("<Button-1>", self.on_click)
+        self.canvas.bind("<ButtonPress-1>", self.on_press)
+        self.canvas.bind("<B1-Motion>", self.on_drag)
+        self.canvas.bind("<ButtonRelease-1>", self.on_release)
         self.canvas.bind("<Motion>", self.on_motion)
         self.canvas.bind("<Leave>", self.on_leave)
         self.canvas.bind("<Configure>", lambda e: self.redraw())
@@ -56,6 +58,8 @@ class PolygonApp:
         self.closed = False
         self.skeleton_edges = []
         self.hover = None
+        self.drag_index = None
+        self.drag_moved = False
 
     # --- input handling ---------------------------------------------------
 
@@ -65,8 +69,20 @@ class PolygonApp:
                     round(y / GRID_SIZE) * GRID_SIZE)
         return (x, y)
 
-    def on_click(self, event):
+    def find_vertex(self, x, y):
+        r2 = (POINT_RADIUS + 4) ** 2
+        for i, (px, py) in enumerate(self.points):
+            if (x - px) ** 2 + (y - py) ** 2 <= r2:
+                return i
+        return None
+
+    def on_press(self, event):
         if self.closed:
+            idx = self.find_vertex(event.x, event.y)
+            if idx is not None:
+                self.drag_index = idx
+                self.drag_moved = False
+                return
             self.points = []
             self.closed = False
             self.skeleton_edges = []
@@ -77,7 +93,10 @@ class PolygonApp:
             x0, y0 = self.points[0]
             if (x - x0) ** 2 + (y - y0) ** 2 <= CLOSE_RADIUS ** 2:
                 self.closed = True
-                self.set_status(f"Polygon closed with {len(self.points)} vertices.")
+                self.set_status(
+                    f"Polygon closed with {len(self.points)} vertices. "
+                    "Drag a vertex to reshape."
+                )
                 self.redraw()
                 return
 
@@ -88,9 +107,32 @@ class PolygonApp:
         self.set_status(f"{len(self.points)} point(s).")
         self.redraw()
 
+    def on_drag(self, event):
+        if self.drag_index is None:
+            return
+        new_pos = self.snap(event.x, event.y)
+        if self.points[self.drag_index] == new_pos:
+            return
+        self.points[self.drag_index] = new_pos
+        self.drag_moved = True
+        self.redraw()
+
+    def on_release(self, _event):
+        if self.drag_index is None:
+            return
+        self.drag_index = None
+        if self.drag_moved and self.skeleton_edges:
+            self.compute_skeleton(silent=True)
+
     def on_motion(self, event):
-        if self.closed or not self.points:
-            self.hover = None
+        if self.closed:
+            if self.hover is not None:
+                self.hover = None
+                self.redraw()
+            idx = self.find_vertex(event.x, event.y) if self.points else None
+            self.canvas.configure(cursor="hand2" if idx is not None else "")
+            return
+        if not self.points:
             return
         new_hover = self.snap(event.x, event.y)
         if self.hover != new_hover:
@@ -98,6 +140,7 @@ class PolygonApp:
             self.redraw()
 
     def on_leave(self, _event):
+        self.canvas.configure(cursor="")
         if self.hover is not None:
             self.hover = None
             self.redraw()
@@ -168,13 +211,14 @@ class PolygonApp:
 
     # --- straight skeleton ------------------------------------------------
 
-    def compute_skeleton(self):
+    def compute_skeleton(self, silent=False):
         if not self.closed or len(self.points) < 3:
-            messagebox.showinfo(
-                "Polygon not closed",
-                "Add at least three points and click near the first point "
-                "(highlighted red) to close the polygon."
-            )
+            if not silent:
+                messagebox.showinfo(
+                    "Polygon not closed",
+                    "Add at least three points and click near the first point "
+                    "(highlighted red) to close the polygon."
+                )
             return
         # shapely-polyskel treats the y-axis as going downwards (same as
         # Tkinter), so coordinates are passed through directly. It expects the
@@ -187,8 +231,13 @@ class PolygonApp:
         try:
             subtrees = skeletonize(polygon=pts)
         except Exception as e:
-            messagebox.showerror("Skeleton error",
-                                 f"Could not compute the skeleton:\n{e}")
+            self.skeleton_edges = []
+            if silent:
+                self.set_status(f"Skeleton error: {e}")
+                self.redraw()
+            else:
+                messagebox.showerror("Skeleton error",
+                                     f"Could not compute the skeleton:\n{e}")
             return
 
         edges = []
