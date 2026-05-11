@@ -54,11 +54,11 @@ class PolygonApp:
         self.canvas.bind("<Leave>", self.on_leave)
         self.canvas.bind("<Configure>", lambda e: self.redraw())
 
+        self.polygons = []
         self.points = []
-        self.closed = False
         self.skeleton_edges = []
         self.hover = None
-        self.drag_index = None
+        self.drag_target = None
         self.drag_moved = False
 
     # --- input handling ---------------------------------------------------
@@ -70,32 +70,32 @@ class PolygonApp:
         return (x, y)
 
     def find_vertex(self, x, y):
+        """Return (poly_idx, vert_idx) of a closed-polygon vertex near (x, y), or None."""
         r2 = (POINT_RADIUS + 4) ** 2
-        for i, (px, py) in enumerate(self.points):
-            if (x - px) ** 2 + (y - py) ** 2 <= r2:
-                return i
+        for pi, poly in enumerate(self.polygons):
+            for vi, (px, py) in enumerate(poly):
+                if (x - px) ** 2 + (y - py) ** 2 <= r2:
+                    return (pi, vi)
         return None
 
     def on_press(self, event):
-        if self.closed:
-            idx = self.find_vertex(event.x, event.y)
-            if idx is not None:
-                self.drag_index = idx
-                self.drag_moved = False
-                return
-            self.points = []
-            self.closed = False
-            self.skeleton_edges = []
+        target = self.find_vertex(event.x, event.y)
+        if target is not None:
+            self.drag_target = target
+            self.drag_moved = False
+            return
 
         x, y = self.snap(event.x, event.y)
 
         if len(self.points) >= 3:
             x0, y0 = self.points[0]
             if (x - x0) ** 2 + (y - y0) ** 2 <= CLOSE_RADIUS ** 2:
-                self.closed = True
+                self.polygons.append(list(self.points))
+                self.points = []
+                self.hover = None
                 self.set_status(
-                    f"Polygon closed with {len(self.points)} vertices. "
-                    "Drag a vertex to reshape."
+                    f"Closed polygon #{len(self.polygons)}. "
+                    "Click to start another, or drag a vertex to reshape."
                 )
                 self.redraw()
                 return
@@ -104,35 +104,37 @@ class PolygonApp:
             return
 
         self.points.append((x, y))
-        self.set_status(f"{len(self.points)} point(s).")
+        self.set_status(
+            f"{len(self.points)} point(s) in current polygon."
+        )
         self.redraw()
 
     def on_drag(self, event):
-        if self.drag_index is None:
+        if self.drag_target is None:
             return
         new_pos = self.snap(event.x, event.y)
-        if self.points[self.drag_index] == new_pos:
+        pi, vi = self.drag_target
+        if self.polygons[pi][vi] == new_pos:
             return
-        self.points[self.drag_index] = new_pos
+        self.polygons[pi][vi] = new_pos
         self.drag_moved = True
         self.redraw()
 
     def on_release(self, _event):
-        if self.drag_index is None:
+        if self.drag_target is None:
             return
-        self.drag_index = None
+        self.drag_target = None
         if self.drag_moved and self.skeleton_edges:
             self.compute_skeleton(silent=True)
 
     def on_motion(self, event):
-        if self.closed:
+        target = self.find_vertex(event.x, event.y)
+        self.canvas.configure(cursor="hand2" if target is not None else "")
+
+        if not self.points:
             if self.hover is not None:
                 self.hover = None
                 self.redraw()
-            idx = self.find_vertex(event.x, event.y) if self.points else None
-            self.canvas.configure(cursor="hand2" if idx is not None else "")
-            return
-        if not self.points:
             return
         new_hover = self.snap(event.x, event.y)
         if self.hover != new_hover:
@@ -146,16 +148,19 @@ class PolygonApp:
             self.redraw()
 
     def undo(self):
-        if self.closed:
-            self.closed = False
-            self.skeleton_edges = []
-        elif self.points:
+        if self.points:
             self.points.pop()
+        elif self.polygons:
+            self.points = self.polygons.pop()
+            self.skeleton_edges = []
+            self.set_status(
+                f"Reopened last polygon ({len(self.points)} vertices)."
+            )
         self.redraw()
 
     def clear(self):
+        self.polygons = []
         self.points = []
-        self.closed = False
         self.skeleton_edges = []
         self.set_status("Cleared.")
         self.redraw()
@@ -183,24 +188,30 @@ class PolygonApp:
             self.canvas.create_line(0, y, w, y, fill="#eee")
 
     def draw_polygon(self):
+        for poly in self.polygons:
+            n = len(poly)
+            for i in range(n):
+                x1, y1 = poly[i]
+                x2, y2 = poly[(i + 1) % n]
+                self.canvas.create_line(x1, y1, x2, y2, fill="black", width=2)
         for i in range(len(self.points) - 1):
             x1, y1 = self.points[i]
             x2, y2 = self.points[i + 1]
             self.canvas.create_line(x1, y1, x2, y2, fill="black", width=2)
-        if self.closed and len(self.points) >= 3:
-            x1, y1 = self.points[-1]
-            x2, y2 = self.points[0]
-            self.canvas.create_line(x1, y1, x2, y2, fill="black", width=2)
-        elif self.points and self.hover and not self.closed:
+        if self.points and self.hover:
             x1, y1 = self.points[-1]
             x2, y2 = self.hover
             self.canvas.create_line(x1, y1, x2, y2, fill="#888", dash=(3, 3))
 
     def draw_points(self):
+        r = POINT_RADIUS
+        for poly in self.polygons:
+            for x, y in poly:
+                self.canvas.create_oval(x - r, y - r, x + r, y + r,
+                                        fill="#1e6fd9", outline="")
         for i, (x, y) in enumerate(self.points):
-            highlight = (i == 0 and len(self.points) >= 3 and not self.closed)
+            highlight = (i == 0 and len(self.points) >= 3)
             color = "red" if highlight else "#1e6fd9"
-            r = POINT_RADIUS
             self.canvas.create_oval(x - r, y - r, x + r, y + r,
                                     fill=color, outline="")
 
@@ -212,41 +223,47 @@ class PolygonApp:
     # --- straight skeleton ------------------------------------------------
 
     def compute_skeleton(self, silent=False):
-        if not self.closed or len(self.points) < 3:
+        if not self.polygons:
             if not silent:
                 messagebox.showinfo(
-                    "Polygon not closed",
+                    "No polygon",
                     "Add at least three points and click near the first point "
-                    "(highlighted red) to close the polygon."
+                    "(highlighted red) to close a polygon."
                 )
             return
         # shapely-polyskel treats the y-axis as going downwards (same as
         # Tkinter), so coordinates are passed through directly. It expects the
         # outer boundary in CCW order *with that y-down convention*, which is a
         # negative signed area when computed with the standard math formula.
-        pts = list(self.points)
-        if signed_area(pts) > 0:
-            pts = pts[::-1]
+        edges = []
+        errors = []
+        for i, poly in enumerate(self.polygons):
+            pts = list(poly)
+            if signed_area(pts) > 0:
+                pts = pts[::-1]
+            try:
+                subtrees = skeletonize(polygon=pts)
+            except Exception as e:
+                errors.append((i + 1, e))
+                continue
+            for sub in subtrees:
+                sx, sy = sub.source.x, sub.source.y
+                for sink in sub.sinks:
+                    edges.append(((sx, sy), (sink.x, sink.y)))
 
-        try:
-            subtrees = skeletonize(polygon=pts)
-        except Exception as e:
-            self.skeleton_edges = []
+        self.skeleton_edges = edges
+        if errors:
+            msg = "; ".join(f"polygon #{i}: {e}" for i, e in errors)
             if silent:
-                self.set_status(f"Skeleton error: {e}")
-                self.redraw()
+                self.set_status(f"Skeleton error: {msg}")
             else:
                 messagebox.showerror("Skeleton error",
-                                     f"Could not compute the skeleton:\n{e}")
-            return
-
-        edges = []
-        for sub in subtrees:
-            sx, sy = sub.source.x, sub.source.y
-            for sink in sub.sinks:
-                edges.append(((sx, sy), (sink.x, sink.y)))
-        self.skeleton_edges = edges
-        self.set_status(f"Straight skeleton: {len(edges)} edges.")
+                                     f"Could not compute the skeleton:\n{msg}")
+        else:
+            self.set_status(
+                f"Straight skeleton: {len(edges)} edges across "
+                f"{len(self.polygons)} polygon(s)."
+            )
         self.redraw()
 
 
