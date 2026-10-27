@@ -1,1 +1,2 @@
-shapely-polyskel==0.1.2
+compas_cgal==0.10.0
+shapely==2.1.2

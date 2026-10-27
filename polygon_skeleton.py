@@ -3,18 +3,21 @@ Draw closed polygons and compute their straight skeleton.
 
 Polygons are combined with the even-odd rule: a polygon drawn inside another
 one becomes a hole, a polygon drawn inside a hole becomes an island, and
-polygons drawn side by side are separate parts.
+polygons drawn side by side are separate parts. The skeleton can be computed
+for the inside of the polygons, the outside (everything else, including the
+inside of holes), or both.
 
 Dependencies:
-    pip install shapely-polyskel
+    pip install -r requirements.txt
 """
 
+import math
 import tkinter as tk
 from itertools import combinations
 from tkinter import ttk, messagebox
 
+from compas_cgal.straight_skeleton_2 import interior_straight_skeleton_with_holes
 from shapely import LinearRing
-from shapely_polyskel import skeletonize
 
 GRID_SIZE = 20
 CLOSE_RADIUS = 12
@@ -38,6 +41,14 @@ class PolygonApp:
             command=self.redraw,
         ).pack(side=tk.LEFT, padx=4, pady=4)
 
+        ttk.Label(toolbar, text="Skeleton of:").pack(side=tk.LEFT, padx=(8, 0))
+        self.region_var = tk.StringVar(value="inside")
+        region_box = ttk.Combobox(toolbar, textvariable=self.region_var,
+                                  values=("inside", "outside", "both"),
+                                  state="readonly", width=8)
+        region_box.pack(side=tk.LEFT, padx=4, pady=4)
+        region_box.bind("<<ComboboxSelected>>", self.on_region_change)
+
         ttk.Button(toolbar, text="Compute skeleton",
                    command=self.compute_skeleton).pack(side=tk.LEFT, padx=4, pady=4)
         ttk.Button(toolbar, text="Undo point",
@@ -46,10 +57,10 @@ class PolygonApp:
                    command=self.clear).pack(side=tk.LEFT, padx=4, pady=4)
 
         self.status = ttk.Label(
-            toolbar,
+            root,
             text="Click to add points. Click near the first point (red) to close.",
         )
-        self.status.pack(side=tk.LEFT, padx=10)
+        self.status.pack(side=tk.BOTTOM, fill=tk.X, padx=4, pady=2)
 
         self.canvas = tk.Canvas(root, bg="white", width=900, height=650,
                                 highlightthickness=0)
@@ -153,6 +164,10 @@ class PolygonApp:
         if self.hover != new_hover:
             self.hover = new_hover
             self.redraw()
+
+    def on_region_change(self, _event):
+        if self.show_skeleton:
+            self.compute_skeleton(silent=True)
 
     def on_leave(self, _event):
         self.canvas.configure(cursor="")
@@ -267,32 +282,35 @@ class PolygonApp:
             self.redraw()
             return
 
-        # shapely-polyskel treats the y-axis as going downwards (same as
-        # Tkinter), so coordinates are passed through directly. It expects the
-        # outer boundary in CCW order *with that y-down convention*, which is a
-        # negative signed area when computed with the standard math formula,
-        # and holes in CW order (positive signed area).
+        # Each region to skeletonize is a (label, outer, holes) triple.
+        region = self.region_var.get()
+        regions = []
+        if region in ("inside", "both"):
+            regions += [(f"polygon #{i + 1}", self.polygons[i],
+                         [self.polygons[j] for j in holes])
+                        for i, holes in group_holes(self.polygons)]
+        if region in ("outside", "both"):
+            # The outside is the inside of a huge frame around everything:
+            # with the frame added, the even-odd rule turns the outermost
+            # polygons into holes of the frame and holes into outer polygons.
+            frame = outside_frame(self.polygons, self.canvas.winfo_width(),
+                                  self.canvas.winfo_height())
+            rings = [frame] + self.polygons
+            regions += [("outside" if i == 0 else f"polygon #{i}", rings[i],
+                         [rings[j] for j in holes])
+                        for i, holes in group_holes(rings)]
+
         edges = []
         errors = []
-        for i, hole_indices in group_holes(self.polygons):
-            pts = list(self.polygons[i])
-            if signed_area(pts) > 0:
-                pts = pts[::-1]
-            holes = [self.polygons[j] for j in hole_indices]
-            holes = [h if signed_area(h) > 0 else h[::-1] for h in holes]
+        for label, outer, holes in regions:
             try:
-                subtrees = skeletonize(polygon=pts, holes=holes)
+                edges += skeleton_arcs(outer, holes)
             except Exception as e:
-                errors.append((i + 1, e))
-                continue
-            for sub in subtrees:
-                sx, sy = sub.source.x, sub.source.y
-                for sink in sub.sinks:
-                    edges.append(((sx, sy), (sink.x, sink.y)))
+                errors.append((label, e))
 
         self.skeleton_edges = edges
         if errors:
-            msg = "; ".join(f"polygon #{i}: {e}" for i, e in errors)
+            msg = "; ".join(f"{label}: {e}" for label, e in errors)
             if silent:
                 self.set_status(f"Skeleton error: {msg}")
             else:
@@ -300,10 +318,46 @@ class PolygonApp:
                                      f"Could not compute the skeleton:\n{msg}")
         else:
             self.set_status(
-                f"Straight skeleton: {len(edges)} edges across "
+                f"Straight skeleton ({region}) of "
                 f"{len(self.polygons)} polygon(s)."
             )
         self.redraw()
+
+
+def skeleton_arcs(outer, holes):
+    """Straight skeleton of a polygon with holes, as a list of segments."""
+    # CGAL expects the outer boundary counter-clockwise and the holes
+    # clockwise in the usual y-up convention, i.e. positive and negative
+    # signed area. Tkinter's y-down coordinates mirror the picture, which
+    # doesn't change the skeleton, so they're passed through directly.
+    def contour(poly, ccw):
+        if (signed_area(poly) > 0) != ccw:
+            poly = poly[::-1]
+        return [(x, y, 0.0) for x, y in poly]
+
+    result = interior_straight_skeleton_with_holes(
+        contour(outer, True), [contour(h, False) for h in holes],
+        as_graph=False)
+    points, ids, edges, types = result  # type: ignore  # a tuple, not a Graph
+    pos = {i: (p[0], p[1]) for i, p in zip(ids, points)}
+    # Edge type 2 is the polygon boundary itself.
+    return [(pos[a], pos[b]) for (a, b), t in zip(edges, types) if t != 2]
+
+
+def outside_frame(polygons, width, height):
+    """A rectangle around the polygons, far enough out not to affect the view.
+
+    The frame's own wavefront can only change the skeleton at points farther
+    than (margin - d) / 2 from the polygons' bounding box, where d is that
+    box's diagonal. So a margin of three times the diagonal of the box holding
+    both the polygons and the canvas keeps everything on the canvas exact.
+    """
+    xs = [0, width] + [x for poly in polygons for x, _ in poly]
+    ys = [0, height] + [y for poly in polygons for _, y in poly]
+    margin = 3 * math.hypot(max(xs) - min(xs), max(ys) - min(ys))
+    x0, y0 = min(xs) - margin, min(ys) - margin
+    x1, y1 = max(xs) + margin, max(ys) + margin
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
 
 def signed_area(poly):
