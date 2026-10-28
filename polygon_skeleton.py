@@ -5,7 +5,9 @@ Polygons are combined with the even-odd rule: a polygon drawn inside another
 one becomes a hole, a polygon drawn inside a hole becomes an island, and
 polygons drawn side by side are separate parts. The skeleton can be computed
 for the inside of the polygons, the outside (everything else, including the
-inside of holes), or both.
+inside of holes), or both. The fold-and-cut mode adds the perpendicular
+creases of the straight skeleton method (see fold_and_cut.py), treating the
+canvas as the sheet of paper.
 
 Dependencies:
     pip install -r requirements.txt
@@ -19,10 +21,17 @@ from tkinter import ttk, messagebox
 from compas_cgal.straight_skeleton_2 import interior_straight_skeleton_with_holes
 from shapely import LinearRing
 
+import fold_and_cut
+
 GRID_SIZE = 20
 CLOSE_RADIUS = 12
 POINT_RADIUS = 4
 FILL_COLOR = "#e3ecf9"
+
+INSIDE = "inside skeleton"
+OUTSIDE = "outside skeleton"
+FULL = "full skeleton"
+FOLD_AND_CUT = "fold-and-cut creases"
 
 
 class PolygonApp:
@@ -41,15 +50,15 @@ class PolygonApp:
             command=self.redraw,
         ).pack(side=tk.LEFT, padx=4, pady=4)
 
-        ttk.Label(toolbar, text="Skeleton of:").pack(side=tk.LEFT, padx=(8, 0))
-        self.region_var = tk.StringVar(value="inside")
-        region_box = ttk.Combobox(toolbar, textvariable=self.region_var,
-                                  values=("inside", "outside", "both"),
-                                  state="readonly", width=8)
-        region_box.pack(side=tk.LEFT, padx=4, pady=4)
-        region_box.bind("<<ComboboxSelected>>", self.on_region_change)
+        ttk.Label(toolbar, text="Show:").pack(side=tk.LEFT, padx=(8, 0))
+        self.mode_var = tk.StringVar(value=INSIDE)
+        mode_box = ttk.Combobox(toolbar, textvariable=self.mode_var,
+                                values=(INSIDE, OUTSIDE, FULL, FOLD_AND_CUT),
+                                state="readonly", width=18)
+        mode_box.pack(side=tk.LEFT, padx=4, pady=4)
+        mode_box.bind("<<ComboboxSelected>>", self.on_mode_change)
 
-        ttk.Button(toolbar, text="Compute skeleton",
+        ttk.Button(toolbar, text="Compute",
                    command=self.compute_skeleton).pack(side=tk.LEFT, padx=4, pady=4)
         ttk.Button(toolbar, text="Undo point",
                    command=self.undo).pack(side=tk.LEFT, padx=4, pady=4)
@@ -70,11 +79,12 @@ class PolygonApp:
         self.canvas.bind("<ButtonRelease-1>", self.on_release)
         self.canvas.bind("<Motion>", self.on_motion)
         self.canvas.bind("<Leave>", self.on_leave)
-        self.canvas.bind("<Configure>", lambda e: self.redraw())
+        self.canvas.bind("<Configure>", self.on_resize)
 
         self.polygons = []
         self.points = []
         self.skeleton_edges = []
+        self.perpendiculars = []  # (polyline, finished) pairs
         self.show_skeleton = False
         self.hover = None
         self.drag_target = None
@@ -165,9 +175,16 @@ class PolygonApp:
             self.hover = new_hover
             self.redraw()
 
-    def on_region_change(self, _event):
+    def on_mode_change(self, _event):
         if self.show_skeleton:
             self.compute_skeleton(silent=True)
+
+    def on_resize(self, _event):
+        # The canvas is the paper, so the creases depend on its size.
+        if self.show_skeleton:
+            self.compute_skeleton(silent=True)
+        else:
+            self.redraw()
 
     def on_leave(self, _event):
         self.canvas.configure(cursor="")
@@ -181,6 +198,7 @@ class PolygonApp:
         elif self.polygons:
             self.points = self.polygons.pop()
             self.skeleton_edges = []
+            self.perpendiculars = []
             self.show_skeleton = False
             self.set_status(
                 f"Reopened last polygon ({len(self.points)} vertices)."
@@ -191,6 +209,7 @@ class PolygonApp:
         self.polygons = []
         self.points = []
         self.skeleton_edges = []
+        self.perpendiculars = []
         self.show_skeleton = False
         self.set_status("Cleared.")
         self.redraw()
@@ -258,6 +277,11 @@ class PolygonApp:
         for (x1, y1), (x2, y2) in self.skeleton_edges:
             self.canvas.create_line(x1, y1, x2, y2,
                                     fill="#d23", width=2)
+        for polyline, finished in self.perpendiculars:
+            if finished:
+                self.canvas.create_line(polyline, fill="#2a9d55", width=1)
+            else:
+                self.canvas.create_line(polyline, fill="#f08c00", width=1)
 
     # --- straight skeleton ------------------------------------------------
 
@@ -275,6 +299,7 @@ class PolygonApp:
         problem = find_polygon_problem(self.polygons)
         if problem:
             self.skeleton_edges = []
+            self.perpendiculars = []
             if silent:
                 self.set_status(f"Can't compute skeleton: {problem}")
             else:
@@ -283,18 +308,18 @@ class PolygonApp:
             return
 
         # Each region to skeletonize is a (label, outer, holes) triple.
-        region = self.region_var.get()
+        mode = self.mode_var.get()
+        width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
         regions = []
-        if region in ("inside", "both"):
+        if mode != OUTSIDE:
             regions += [(f"polygon #{i + 1}", self.polygons[i],
                          [self.polygons[j] for j in holes])
                         for i, holes in group_holes(self.polygons)]
-        if region in ("outside", "both"):
+        if mode != INSIDE:
             # The outside is the inside of a huge frame around everything:
             # with the frame added, the even-odd rule turns the outermost
             # polygons into holes of the frame and holes into outer polygons.
-            frame = outside_frame(self.polygons, self.canvas.winfo_width(),
-                                  self.canvas.winfo_height())
+            frame = outside_frame(self.polygons, width, height)
             rings = [frame] + self.polygons
             regions += [("outside" if i == 0 else f"polygon #{i}", rings[i],
                          [rings[j] for j in holes])
@@ -302,13 +327,27 @@ class PolygonApp:
 
         edges = []
         errors = []
+        skeletons = []  # (arcs, contours) per region, for the perpendiculars
         for label, outer, holes in regions:
             try:
-                edges += skeleton_arcs(outer, holes)
+                arcs = skeleton_arcs(outer, holes)
             except Exception as e:
                 errors.append((label, e))
+                continue
+            edges += arcs
+            skeletons.append((arcs, [outer] + holes))
 
         self.skeleton_edges = edges
+        self.perpendiculars = []
+        unfinished = []
+        if mode == FOLD_AND_CUT and not errors:
+            cut_edges = [(poly[i - 1], poly[i]) for poly in self.polygons
+                         for i in range(len(poly))]
+            finished, unfinished = fold_and_cut.perpendiculars(
+                skeletons, cut_edges, width, height)
+            self.perpendiculars = ([(p, True) for p in finished]
+                                   + [(p, False) for p in unfinished])
+
         if errors:
             msg = "; ".join(f"{label}: {e}" for label, e in errors)
             if silent:
@@ -316,10 +355,15 @@ class PolygonApp:
             else:
                 messagebox.showerror("Skeleton error",
                                      f"Could not compute the skeleton:\n{msg}")
+        elif unfinished:
+            self.set_status(
+                f"{len(unfinished)} perpendicular(s) (orange) still bounce "
+                f"around after {fold_and_cut.MAX_BOUNCES} bounces: the "
+                "straight skeleton method may not work for this shape."
+            )
         else:
             self.set_status(
-                f"Straight skeleton ({region}) of "
-                f"{len(self.polygons)} polygon(s)."
+                f"{mode.capitalize()} of {len(self.polygons)} polygon(s)."
             )
         self.redraw()
 
@@ -339,9 +383,32 @@ def skeleton_arcs(outer, holes):
         contour(outer, True), [contour(h, False) for h in holes],
         as_graph=False)
     points, ids, edges, types = result  # type: ignore  # a tuple, not a Graph
-    pos = {i: (p[0], p[1]) for i, p in zip(ids, points)}
+    pos = merge_close_points({i: (p[0], p[1]) for i, p in zip(ids, points)})
     # Edge type 2 is the polygon boundary itself.
-    return [(pos[a], pos[b]) for (a, b), t in zip(edges, types) if t != 2]
+    arcs = {frozenset((pos[a], pos[b])) for (a, b), t in zip(edges, types)
+            if t != 2 and pos[a] != pos[b]}
+    return [tuple(arc) for arc in arcs]
+
+
+def merge_close_points(points, tol=1e-7):
+    """Map {key: (x, y)} to representative points, merging near-duplicates.
+
+    Symmetric shapes make CGAL emit several skeleton nodes at almost the same
+    point, joined by zero-length arcs; this turns them into a single node.
+    """
+    cell = 10 * tol
+    grid = {}
+    merged = {}
+    for key, (x, y) in points.items():
+        cx, cy = math.floor(x / cell), math.floor(y / cell)
+        rep = next((r for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                    for r in grid.get((cx + dx, cy + dy), ())
+                    if math.dist(r, (x, y)) <= tol), None)
+        if rep is None:
+            rep = (float(x), float(y))
+            grid.setdefault((cx, cy), []).append(rep)
+        merged[key] = rep
+    return merged
 
 
 def outside_frame(polygons, width, height):
