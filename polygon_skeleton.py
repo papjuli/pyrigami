@@ -7,7 +7,8 @@ polygons drawn side by side are separate parts. The skeleton can be computed
 for the inside of the polygons, the outside (everything else, including the
 inside of holes), or both. The fold-and-cut mode adds the perpendicular
 creases of the straight skeleton method (see fold_and_cut.py), treating the
-canvas as the sheet of paper.
+canvas as the sheet of paper, and the mountain/valley mode shows which way
+to fold them (see mountain_valley.py).
 
 Dependencies:
     pip install -r requirements.txt
@@ -22,6 +23,7 @@ from compas_cgal.straight_skeleton_2 import interior_straight_skeleton_with_hole
 from shapely import LinearRing
 
 import fold_and_cut
+import mountain_valley
 
 GRID_SIZE = 20
 CLOSE_RADIUS = 12
@@ -32,6 +34,7 @@ INSIDE = "inside skeleton"
 OUTSIDE = "outside skeleton"
 FULL = "full skeleton"
 FOLD_AND_CUT = "fold-and-cut creases"
+MOUNTAIN_VALLEY = "mountain/valley folds"
 
 
 class PolygonApp:
@@ -53,8 +56,9 @@ class PolygonApp:
         ttk.Label(toolbar, text="Show:").pack(side=tk.LEFT, padx=(8, 0))
         self.mode_var = tk.StringVar(value=INSIDE)
         mode_box = ttk.Combobox(toolbar, textvariable=self.mode_var,
-                                values=(INSIDE, OUTSIDE, FULL, FOLD_AND_CUT),
-                                state="readonly", width=18)
+                                values=(INSIDE, OUTSIDE, FULL, FOLD_AND_CUT,
+                                        MOUNTAIN_VALLEY),
+                                state="readonly", width=20)
         mode_box.pack(side=tk.LEFT, padx=4, pady=4)
         mode_box.bind("<<ComboboxSelected>>", self.on_mode_change)
 
@@ -85,6 +89,7 @@ class PolygonApp:
         self.points = []
         self.skeleton_edges = []
         self.perpendiculars = []  # (polyline, finished) pairs
+        self.folds = []  # (a, b, "M" or "V") triples
         self.show_skeleton = False
         self.hover = None
         self.drag_target = None
@@ -199,6 +204,7 @@ class PolygonApp:
             self.points = self.polygons.pop()
             self.skeleton_edges = []
             self.perpendiculars = []
+            self.folds = []
             self.show_skeleton = False
             self.set_status(
                 f"Reopened last polygon ({len(self.points)} vertices)."
@@ -210,6 +216,7 @@ class PolygonApp:
         self.points = []
         self.skeleton_edges = []
         self.perpendiculars = []
+        self.folds = []
         self.show_skeleton = False
         self.set_status("Cleared.")
         self.redraw()
@@ -274,6 +281,11 @@ class PolygonApp:
                                     fill=color, outline="")
 
     def draw_skeleton(self):
+        if self.folds:
+            for a, b, fold in self.folds:
+                color = "#d23" if fold == "M" else "#1f5fd0"
+                self.canvas.create_line(a, b, fill=color, width=2)
+            return
         for (x1, y1), (x2, y2) in self.skeleton_edges:
             self.canvas.create_line(x1, y1, x2, y2,
                                     fill="#d23", width=2)
@@ -300,6 +312,7 @@ class PolygonApp:
         if problem:
             self.skeleton_edges = []
             self.perpendiculars = []
+            self.folds = []
             if silent:
                 self.set_status(f"Can't compute skeleton: {problem}")
             else:
@@ -308,9 +321,10 @@ class PolygonApp:
             return
 
         mode = self.mode_var.get()
-        self.skeleton_edges, self.perpendiculars, errors = compute_creases(
-            self.polygons, mode,
-            self.canvas.winfo_width(), self.canvas.winfo_height())
+        self.skeleton_edges, self.perpendiculars, folds, errors = \
+            compute_creases(self.polygons, mode,
+                            self.canvas.winfo_width(), self.canvas.winfo_height())
+        self.folds = folds or []
         unfinished = [p for p, finished in self.perpendiculars if not finished]
 
         if errors:
@@ -326,6 +340,16 @@ class PolygonApp:
                 f"around after {fold_and_cut.MAX_BOUNCES} bounces: the "
                 "straight skeleton method may not work for this shape."
             )
+        elif mode == MOUNTAIN_VALLEY and folds is None:
+            self.set_status(
+                "No mountain/valley assignment makes these creases fold flat: "
+                "the straight skeleton method needs other creases here."
+            )
+        elif mode == MOUNTAIN_VALLEY:
+            self.set_status(
+                f"Mountain folds (red) and valley folds (blue) for "
+                f"{len(self.polygons)} polygon(s)."
+            )
         else:
             self.set_status(
                 f"{mode.capitalize()} of {len(self.polygons)} polygon(s)."
@@ -337,15 +361,18 @@ def compute_creases(polygons, mode, width, height):
     """Compute the skeleton, and in fold-and-cut mode the perpendiculars too.
 
     The paper is the width x height rectangle at the origin. Returns
-    (skeleton_edges, perpendiculars, errors): the perpendiculars as
+    (skeleton_edges, perpendiculars, folds, errors): the perpendiculars as
     (polyline, finished) pairs, and the errors as (label, exception) pairs
     for the regions CGAL failed on, in which case there are no perpendiculars.
+    In mountain/valley mode, folds holds (a, b, "M" or "V") for each crease
+    piece, unless some perpendiculars don't finish or the creases can't fold
+    flat; otherwise it's None.
     """
-    # Each region to skeletonize is a (label, outer, holes) triple.
+    # Each region to skeletonize is a (label, outer, holes, inside) tuple.
     regions = []
     if mode != OUTSIDE:
         regions += [(f"polygon #{i + 1}", polygons[i],
-                     [polygons[j] for j in holes])
+                     [polygons[j] for j in holes], True)
                     for i, holes in group_holes(polygons)]
     if mode != INSIDE:
         # The outside is the inside of a huge frame around everything:
@@ -354,30 +381,35 @@ def compute_creases(polygons, mode, width, height):
         frame = outside_frame(polygons, width, height)
         rings = [frame] + polygons
         regions += [("outside" if i == 0 else f"polygon #{i}", rings[i],
-                     [rings[j] for j in holes])
+                     [rings[j] for j in holes], False)
                     for i, holes in group_holes(rings)]
 
     edges = []
     errors = []
-    skeletons = []  # (arcs, contours) per region, for the perpendiculars
-    for label, outer, holes in regions:
+    skeletons = []  # (arcs, contours, inside) per region, for the creases
+    for label, outer, holes, inside in regions:
         try:
             arcs = skeleton_arcs(outer, holes)
         except Exception as e:
             errors.append((label, e))
             continue
         edges += arcs
-        skeletons.append((arcs, [outer] + holes))
+        skeletons.append((arcs, [outer] + holes, inside))
 
     perpendiculars = []
-    if mode == FOLD_AND_CUT and not errors:
+    folds = None
+    if mode in (FOLD_AND_CUT, MOUNTAIN_VALLEY) and not errors:
         cut_edges = [(poly[i - 1], poly[i]) for poly in polygons
                      for i in range(len(poly))]
         finished, unfinished = fold_and_cut.perpendiculars(
             skeletons, cut_edges, width, height)
         perpendiculars = ([(p, True) for p in finished]
                           + [(p, False) for p in unfinished])
-    return edges, perpendiculars, errors
+        if mode == MOUNTAIN_VALLEY and not unfinished:
+            folds = mountain_valley.assign(
+                polygons, edges + finished,
+                fold_and_cut.skeleton_folds(skeletons), width, height)
+    return edges, perpendiculars, folds, errors
 
 
 def skeleton_arcs(outer, holes):

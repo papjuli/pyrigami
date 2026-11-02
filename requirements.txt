@@ -1,2 +1,3 @@
 compas_cgal==0.10.0
+python-sat==1.9.dev17
 shapely==2.1.2

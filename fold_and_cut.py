@@ -9,6 +9,9 @@ cut edges and is mirrored in every skeleton edge it meets, which keeps it
 perpendicular to the cut edge of the face it is in. It ends when it leaves
 the paper or runs into another skeleton node. A perpendicular can also keep
 bouncing around forever, and then the method fails.
+
+The method also gives a default mountain/valley assignment for the skeleton
+creases (skeleton_folds); see mountain_valley.py for the rest.
 """
 
 import math
@@ -26,14 +29,15 @@ CUT, SKELETON, PAPER = 0, 1, 2
 def perpendiculars(regions, cut_edges, width, height):
     """Trace the perpendicular creases on a width x height sheet of paper.
 
-    `regions` holds an (arcs, contours) pair for each region the skeleton was
-    computed for: its skeleton arcs and its outer boundary and holes.
+    `regions` holds an (arcs, contours, inside) triple for each region the
+    skeleton was computed for: its skeleton arcs, its outer boundary and
+    holes, and whether it is inside the polygons.
 
     Returns (finished, unfinished) lists of polylines: perpendiculars that end
     properly, and ones still bouncing around after MAX_BOUNCES.
     """
     corners = [(0, 0), (width, 0), (width, height), (0, height)]
-    segments = ([(a, b, SKELETON) for arcs, _ in regions for a, b in arcs]
+    segments = ([(a, b, SKELETON) for arcs, _, _ in regions for a, b in arcs]
                 + [(a, b, CUT) for a, b in cut_edges]
                 + [(corners[i - 1], corners[i], PAPER) for i in range(4)])
     seg = np.array([(*a, *b) for a, b, _ in segments], dtype=float)
@@ -84,22 +88,9 @@ def node_perpendiculars(regions, width, height):
     come in pairs around a skeleton edge, and leaving both out keeps the
     creases around the node flat-foldable.
     """
-    for arcs, contours in regions:
-        contour_edges = {frozenset((c[i - 1], c[i]))
-                         for c in contours for i in range(len(c))}
-        lines = [LineString(arc) for arc in arcs]
-        lines += [LineString(edge) for edge in contour_edges]
-        for face in polygonize(lines).geoms:
-            assert isinstance(face, Polygon)
-            ring = list(orient(face).exterior.coords)[:-1]
+    for arcs, contours, _ in regions:
+        for ring, edge in skeleton_faces(arcs, contours):
             n = len(ring)
-            edges = [(ring[i - 1], ring[i]) for i in range(n)
-                     if frozenset((ring[i - 1], ring[i])) in contour_edges]
-            # Every skeleton face has exactly one contour edge; this skips the
-            # insides of the holes, which polygonize returns as faces too.
-            if len(edges) != 1:
-                continue
-            edge = edges[0]
             for j, v in enumerate(ring):
                 if v in edge or not (0 < v[0] < width and 0 < v[1] < height):
                     continue
@@ -107,6 +98,67 @@ def node_perpendiculars(regions, width, height):
                 if direction and inside_corner(direction, v, ring[(j + 1) % n],
                                                ring[j - 1]):
                     yield v, direction
+
+
+def skeleton_faces(arcs, contours):
+    """Yield (ring, edge) for each face of a region's skeleton.
+
+    The ring goes around the face with positive signed area, so the face is on
+    the left of each of its edges, and edge is its cut edge, directed along
+    the ring.
+    """
+    contour_edges = {frozenset((c[i - 1], c[i]))
+                     for c in contours for i in range(len(c))}
+    lines = [LineString(arc) for arc in arcs]
+    lines += [LineString(edge) for edge in contour_edges]
+    for face in polygonize(lines).geoms:
+        assert isinstance(face, Polygon)
+        ring = list(orient(face).exterior.coords)[:-1]
+        edges = [(ring[i - 1], ring[i]) for i in range(len(ring))
+                 if frozenset((ring[i - 1], ring[i])) in contour_edges]
+        # Every skeleton face has exactly one contour edge; this skips the
+        # insides of the holes, which polygonize returns as faces too.
+        if len(edges) == 1:
+            yield ring, edges[0]
+
+
+def skeleton_folds(regions):
+    """The default mountain/valley assignment of the skeleton arcs.
+
+    Following Demaine, Demaine and Lubiw, an arc is convex if the faces on its
+    two sides meet in a ridge of the roof rising from every cut edge at the
+    same slope, and reflex if they meet in a valley; between two cut edges on
+    the same line it counts as reflex. Inside the polygons convex arcs are
+    mountain folds and reflex arcs valley folds, outside it's the other way
+    round. `regions` is as for perpendiculars().
+
+    Returns {frozenset(arc): "M" or "V"}.
+    """
+    folds = {}
+    for arcs, contours, inside in regions:
+        arc_keys = {frozenset(arc) for arc in arcs}
+        sides = {}  # arc -> (cut edge, arc) as seen from each of its faces
+        for ring, edge in skeleton_faces(arcs, contours):
+            for a, b in zip(ring, ring[1:] + ring[:1]):
+                if frozenset((a, b)) in arc_keys:
+                    sides.setdefault(frozenset((a, b)), []).append((edge, (a, b)))
+        for key, found in sides.items():
+            if len(found) != 2:
+                continue
+            (edge1, arc), (edge2, _) = found
+            # The roof over a face rises from its cut edge along the edge's
+            # left normal. The faces meet in a ridge if, on the first face's
+            # side of the arc, the first face's roof is the lower one.
+            rise = np.subtract(left_normal(*edge1), left_normal(*edge2))
+            convex = np.dot(rise, left_normal(*arc)) < -EPS
+            folds[key] = "M" if convex == inside else "V"
+    return folds
+
+
+def left_normal(a, b):
+    """Unit normal on the left of the direction from a to b."""
+    dx, dy = np.subtract(b, a) / math.dist(a, b)
+    return np.array([-dy, dx])
 
 
 def towards_line(point, edge):
