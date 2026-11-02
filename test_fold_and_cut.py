@@ -1,0 +1,87 @@
+"""
+Tests for the fold-and-cut crease pattern, using the checks in fold_check.py.
+
+Run with: python -m unittest
+"""
+
+import math
+import random
+import unittest
+
+from fold_check import folding_problems, kawasaki_problems
+from polygon_skeleton import FOLD_AND_CUT, compute_creases, signed_area
+
+WIDTH, HEIGHT = 900, 650
+
+
+def star(cx, cy, n, r1, r2, rotation=0.13):
+    return [(cx + r * math.cos(rotation + math.pi * i / n),
+             cy + r * math.sin(rotation + math.pi * i / n))
+            for i, r in enumerate([r1, r2] * n)]
+
+
+def comb(x, y):
+    points = [(x, y)]
+    for i in range(5):
+        left = x + 60 * i
+        points += [(left + 30, y), (left + 30, y + 160),
+                   (left + 60, y + 160), (left + 60, y)]
+    points += [(x + 330, y), (x + 330, y - 60), (x, y - 60)]
+    return points if signed_area(points) > 0 else points[::-1]
+
+
+def random_polygon(seed):
+    """A random polygon that is star-shaped around the middle of the paper."""
+    rng = random.Random(seed)
+    angles = sorted(rng.uniform(0, 2 * math.pi)
+                    for _ in range(rng.randint(5, 12)))
+    return [(450 + r * math.cos(a), 330 + r * math.sin(a))
+            for a in angles for r in [rng.uniform(80, 260)]]
+
+
+SCENES = {
+    "square": [[(300, 200), (500, 200), (500, 400), (300, 400)]],
+    "rectangle": [[(240, 240), (600, 240), (600, 400), (240, 400)]],
+    "L": [[(200, 160), (500, 160), (500, 260), (300, 260), (300, 480),
+           (200, 480)]],
+    "hole and parts": [[(100, 100), (380, 100), (380, 380), (100, 380)],
+                       [(180, 180), (300, 180), (300, 300), (180, 300)],
+                       [(480, 200), (580, 200), (580, 300), (480, 300)],
+                       [(660, 200), (760, 200), (760, 300), (660, 300)]],
+    "irregular": [[(220, 180), (520, 140), (640, 360), (430, 300),
+                   (380, 500), (180, 420)]],
+    "star": [star(450, 330, 7, 260, 110)],
+    "comb": [comb(250, 260)],
+}
+SCENES.update({f"random {seed}": [random_polygon(seed)] for seed in range(7)})
+
+
+class FoldAndCutTest(unittest.TestCase):
+    def creases(self, polygons):
+        skeleton, perpendiculars, errors = compute_creases(
+            polygons, FOLD_AND_CUT, WIDTH, HEIGHT)
+        self.assertEqual(errors, [])
+        self.assertTrue(all(finished for _, finished in perpendiculars),
+                        "some perpendiculars never finish")
+        return skeleton + [polyline for polyline, _ in perpendiculars]
+
+    def test_scenes_fold_and_cut(self):
+        for name, polygons in SCENES.items():
+            with self.subTest(name):
+                creases = self.creases(polygons)
+                self.assertEqual(
+                    folding_problems(polygons, creases, WIDTH, HEIGHT), [])
+                self.assertEqual(kawasaki_problems(creases, WIDTH, HEIGHT), [])
+
+    def test_checks_notice_a_missing_perpendicular(self):
+        polygons = SCENES["square"]
+        skeleton, perpendiculars, _ = compute_creases(
+            polygons, FOLD_AND_CUT, WIDTH, HEIGHT)
+        creases = skeleton + [polyline for polyline, _ in perpendiculars[1:]]
+        self.assertNotEqual(
+            folding_problems(polygons, creases, WIDTH, HEIGHT), [])
+        self.assertNotEqual(kawasaki_problems(creases, WIDTH, HEIGHT), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

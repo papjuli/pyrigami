@@ -307,46 +307,11 @@ class PolygonApp:
             self.redraw()
             return
 
-        # Each region to skeletonize is a (label, outer, holes) triple.
         mode = self.mode_var.get()
-        width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
-        regions = []
-        if mode != OUTSIDE:
-            regions += [(f"polygon #{i + 1}", self.polygons[i],
-                         [self.polygons[j] for j in holes])
-                        for i, holes in group_holes(self.polygons)]
-        if mode != INSIDE:
-            # The outside is the inside of a huge frame around everything:
-            # with the frame added, the even-odd rule turns the outermost
-            # polygons into holes of the frame and holes into outer polygons.
-            frame = outside_frame(self.polygons, width, height)
-            rings = [frame] + self.polygons
-            regions += [("outside" if i == 0 else f"polygon #{i}", rings[i],
-                         [rings[j] for j in holes])
-                        for i, holes in group_holes(rings)]
-
-        edges = []
-        errors = []
-        skeletons = []  # (arcs, contours) per region, for the perpendiculars
-        for label, outer, holes in regions:
-            try:
-                arcs = skeleton_arcs(outer, holes)
-            except Exception as e:
-                errors.append((label, e))
-                continue
-            edges += arcs
-            skeletons.append((arcs, [outer] + holes))
-
-        self.skeleton_edges = edges
-        self.perpendiculars = []
-        unfinished = []
-        if mode == FOLD_AND_CUT and not errors:
-            cut_edges = [(poly[i - 1], poly[i]) for poly in self.polygons
-                         for i in range(len(poly))]
-            finished, unfinished = fold_and_cut.perpendiculars(
-                skeletons, cut_edges, width, height)
-            self.perpendiculars = ([(p, True) for p in finished]
-                                   + [(p, False) for p in unfinished])
+        self.skeleton_edges, self.perpendiculars, errors = compute_creases(
+            self.polygons, mode,
+            self.canvas.winfo_width(), self.canvas.winfo_height())
+        unfinished = [p for p, finished in self.perpendiculars if not finished]
 
         if errors:
             msg = "; ".join(f"{label}: {e}" for label, e in errors)
@@ -366,6 +331,53 @@ class PolygonApp:
                 f"{mode.capitalize()} of {len(self.polygons)} polygon(s)."
             )
         self.redraw()
+
+
+def compute_creases(polygons, mode, width, height):
+    """Compute the skeleton, and in fold-and-cut mode the perpendiculars too.
+
+    The paper is the width x height rectangle at the origin. Returns
+    (skeleton_edges, perpendiculars, errors): the perpendiculars as
+    (polyline, finished) pairs, and the errors as (label, exception) pairs
+    for the regions CGAL failed on, in which case there are no perpendiculars.
+    """
+    # Each region to skeletonize is a (label, outer, holes) triple.
+    regions = []
+    if mode != OUTSIDE:
+        regions += [(f"polygon #{i + 1}", polygons[i],
+                     [polygons[j] for j in holes])
+                    for i, holes in group_holes(polygons)]
+    if mode != INSIDE:
+        # The outside is the inside of a huge frame around everything:
+        # with the frame added, the even-odd rule turns the outermost
+        # polygons into holes of the frame and holes into outer polygons.
+        frame = outside_frame(polygons, width, height)
+        rings = [frame] + polygons
+        regions += [("outside" if i == 0 else f"polygon #{i}", rings[i],
+                     [rings[j] for j in holes])
+                    for i, holes in group_holes(rings)]
+
+    edges = []
+    errors = []
+    skeletons = []  # (arcs, contours) per region, for the perpendiculars
+    for label, outer, holes in regions:
+        try:
+            arcs = skeleton_arcs(outer, holes)
+        except Exception as e:
+            errors.append((label, e))
+            continue
+        edges += arcs
+        skeletons.append((arcs, [outer] + holes))
+
+    perpendiculars = []
+    if mode == FOLD_AND_CUT and not errors:
+        cut_edges = [(poly[i - 1], poly[i]) for poly in polygons
+                     for i in range(len(poly))]
+        finished, unfinished = fold_and_cut.perpendiculars(
+            skeletons, cut_edges, width, height)
+        perpendiculars = ([(p, True) for p in finished]
+                          + [(p, False) for p in unfinished])
+    return edges, perpendiculars, errors
 
 
 def skeleton_arcs(outer, holes):
