@@ -43,8 +43,18 @@ def perpendiculars(regions, cut_edges, width, height):
     finished, unfinished = [], []
     for start, direction in node_perpendiculars(regions, width, height):
         path, done = trace(start, direction, seg, kinds, bisectors)
-        (finished if done else unfinished).append(path)
+        if not done:
+            unfinished.append(path)
+        elif not any(is_reversed(path, other) for other in finished):
+            # A perpendicular running from one node to another is traced from
+            # both ends; keep only one of them.
+            finished.append(path)
     return finished, unfinished
+
+
+def is_reversed(path, other):
+    return (len(path) == len(other)
+            and all(math.dist(p, q) < EPS for p, q in zip(path, reversed(other))))
 
 
 def vertex_bisectors(cut_edges):

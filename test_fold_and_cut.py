@@ -8,6 +8,8 @@ import math
 import random
 import unittest
 
+from shapely import LineString, unary_union
+
 from fold_check import folding_problems, kawasaki_problems
 from polygon_skeleton import FOLD_AND_CUT, compute_creases, signed_area
 
@@ -72,6 +74,16 @@ class FoldAndCutTest(unittest.TestCase):
                 self.assertEqual(
                     folding_problems(polygons, creases, WIDTH, HEIGHT), [])
                 self.assertEqual(kawasaki_problems(creases, WIDTH, HEIGHT), [])
+
+    def test_perpendiculars_do_not_overlap(self):
+        for name, polygons in SCENES.items():
+            with self.subTest(name):
+                _, perpendiculars, _ = compute_creases(
+                    polygons, FOLD_AND_CUT, WIDTH, HEIGHT)
+                lines = [LineString(p) for p, _ in perpendiculars]
+                self.assertAlmostEqual(
+                    unary_union(lines, grid_size=1e-6).length,
+                    sum(line.length for line in lines), places=3)
 
     def test_checks_notice_a_missing_perpendicular(self):
         polygons = SCENES["square"]
