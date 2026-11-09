@@ -10,10 +10,11 @@ import unittest
 
 from shapely import LineString, unary_union
 
+from app import (FOLD_AND_CUT, GRID_SIZE, MOUNTAIN_VALLEY, TRIANGLE_ROW_HEIGHT,
+                 compute_creases)
 from fold_check import (folding_problems, kawasaki_problems,
                         mountain_valley_problems)
-from polygon_skeleton import (FOLD_AND_CUT, GRID_SIZE, MOUNTAIN_VALLEY,
-                              TRIANGLE_ROW_HEIGHT, compute_creases, signed_area)
+from geometry import signed_area
 
 WIDTH, HEIGHT = 900, 650
 

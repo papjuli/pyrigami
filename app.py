@@ -1,14 +1,22 @@
 """
-Draw closed polygons and compute their straight skeleton.
+Draw a multipolygon and compute the folds that cut it out by fold-and-cut.
 
-Polygons are combined with the even-odd rule: a polygon drawn inside another
-one becomes a hole, a polygon drawn inside a hole becomes an island, and
-polygons drawn side by side are separate parts. The skeleton can be computed
-for the inside of the polygons, the outside (everything else, including the
-inside of holes), or both. The fold-and-cut mode adds the perpendicular
-creases of the straight skeleton method (see fold_and_cut.py), treating the
-canvas as the sheet of paper, and the mountain/valley mode shows which way
-to fold them (see mountain_valley.py).
+The fold-and-cut problem asks how to fold a sheet of paper flat so that a
+single straight cut cuts out a given shape: all of the shape's edges must
+land on one line, with no other part of the paper on it. Here the canvas is
+the sheet of paper and the shape is a multipolygon drawn on it, its polygons
+combined with the even-odd rule: a polygon drawn inside another one becomes
+a hole, a polygon drawn inside a hole becomes an island, and polygons drawn
+side by side are separate parts.
+
+The folds come from the straight skeleton method of Demaine, Demaine and
+Lubiw. Its crease pattern is the straight skeleton of the inside and the
+outside of the polygons, plus perpendiculars to the cut edges (see
+fold_and_cut.py), and the mountain/valley mode shows which way to fold each
+crease (see mountain_valley.py). The other modes show the steps leading up
+to it: the skeleton of the inside, of the outside (everything else,
+including the inside of holes), or of both, and the crease pattern without
+its folds.
 
 Dependencies:
     pip install -r requirements.txt
@@ -16,14 +24,12 @@ Dependencies:
 
 import math
 import tkinter as tk
-from itertools import combinations
 from tkinter import ttk, messagebox
-
-from compas_cgal.straight_skeleton_2 import interior_straight_skeleton_with_holes
-from shapely import LinearRing
 
 import fold_and_cut
 import mountain_valley
+from geometry import (find_polygon_problem, group_holes, nesting_depths,
+                      outside_frame, skeleton_arcs)
 
 GRID_SIZE = 20  # spacing of the grid points, on both grids
 # The triangle grid's row spacing, GRID_SIZE * sqrt(3) / 2, rounded to a
@@ -49,7 +55,7 @@ NO_GRID = "none"
 class PolygonApp:
     def __init__(self, root):
         self.root = root
-        root.title("Polygon Straight Skeleton")
+        root.title("Fold and Cut")
 
         toolbar = ttk.Frame(root)
         toolbar.pack(side=tk.TOP, fill=tk.X)
@@ -456,129 +462,6 @@ def compute_creases(polygons, mode, width, height):
                 polygons, edges + finished,
                 fold_and_cut.skeleton_folds(skeletons), width, height)
     return edges, perpendiculars, folds, errors
-
-
-def skeleton_arcs(outer, holes):
-    """Straight skeleton of a polygon with holes, as a list of segments."""
-    # CGAL expects the outer boundary counter-clockwise and the holes
-    # clockwise in the usual y-up convention, i.e. positive and negative
-    # signed area. Tkinter's y-down coordinates mirror the picture, which
-    # doesn't change the skeleton, so they're passed through directly.
-    def contour(poly, ccw):
-        if (signed_area(poly) > 0) != ccw:
-            poly = poly[::-1]
-        return [(x, y, 0.0) for x, y in poly]
-
-    result = interior_straight_skeleton_with_holes(
-        contour(outer, True), [contour(h, False) for h in holes],
-        as_graph=False)
-    points, ids, edges, types = result  # type: ignore  # a tuple, not a Graph
-    pos = merge_close_points({i: (p[0], p[1]) for i, p in zip(ids, points)})
-    # Edge type 2 is the polygon boundary itself.
-    arcs = {frozenset((pos[a], pos[b])) for (a, b), t in zip(edges, types)
-            if t != 2 and pos[a] != pos[b]}
-    return [tuple(arc) for arc in arcs]
-
-
-def merge_close_points(points, tol=1e-7):
-    """Map {key: (x, y)} to representative points, merging near-duplicates.
-
-    Symmetric shapes make CGAL emit several skeleton nodes at almost the same
-    point, joined by zero-length arcs; this turns them into a single node.
-    """
-    cell = 10 * tol
-    grid = {}
-    merged = {}
-    for key, (x, y) in points.items():
-        cx, cy = math.floor(x / cell), math.floor(y / cell)
-        rep = next((r for dx in (-1, 0, 1) for dy in (-1, 0, 1)
-                    for r in grid.get((cx + dx, cy + dy), ())
-                    if math.dist(r, (x, y)) <= tol), None)
-        if rep is None:
-            rep = (float(x), float(y))
-            grid.setdefault((cx, cy), []).append(rep)
-        merged[key] = rep
-    return merged
-
-
-def outside_frame(polygons, width, height):
-    """A rectangle around the polygons, far enough out not to affect the view.
-
-    The frame's own wavefront can only change the skeleton at points farther
-    than (margin - d) / 2 from the polygons' bounding box, where d is that
-    box's diagonal. So a margin of three times the diagonal of the box holding
-    both the polygons and the canvas keeps everything on the canvas exact.
-    """
-    xs = [0, width] + [x for poly in polygons for x, _ in poly]
-    ys = [0, height] + [y for poly in polygons for _, y in poly]
-    margin = 3 * math.hypot(max(xs) - min(xs), max(ys) - min(ys))
-    x0, y0 = min(xs) - margin, min(ys) - margin
-    x1, y1 = max(xs) + margin, max(ys) + margin
-    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-
-
-def signed_area(poly):
-    n = len(poly)
-    s = 0.0
-    for i in range(n):
-        x1, y1 = poly[i]
-        x2, y2 = poly[(i + 1) % n]
-        s += x1 * y2 - x2 * y1
-    return s / 2.0
-
-
-def point_in_polygon(point, poly):
-    x, y = point
-    inside = False
-    n = len(poly)
-    for i in range(n):
-        x1, y1 = poly[i]
-        x2, y2 = poly[(i + 1) % n]
-        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
-            inside = not inside
-    return inside
-
-
-def nesting_depths(polygons):
-    """For each polygon, the number of other polygons that enclose it.
-
-    Assumes the polygons don't touch or cross, so testing one vertex suffices.
-    """
-    return [sum(point_in_polygon(poly[0], other)
-                for j, other in enumerate(polygons) if j != i)
-            for i, poly in enumerate(polygons)]
-
-
-def group_holes(polygons):
-    """Pair each outer polygon with its holes, using the even-odd rule.
-
-    Returns (outer_index, hole_indices) tuples. Polygons at an even nesting
-    depth are outer boundaries; each polygon at an odd depth is a hole of the
-    outer polygon directly enclosing it.
-    """
-    depths = nesting_depths(polygons)
-    groups = []
-    for i, (outer, depth) in enumerate(zip(polygons, depths)):
-        if depth % 2 == 0:
-            holes = [j for j, (poly, d) in enumerate(zip(polygons, depths))
-                     if d == depth + 1 and point_in_polygon(poly[0], outer)]
-            groups.append((i, holes))
-    return groups
-
-
-def find_polygon_problem(polygons):
-    """Describe why the polygons can't be skeletonized, or return None."""
-    for i, poly in enumerate(polygons):
-        if signed_area(poly) == 0:
-            return f"Polygon #{i + 1} has zero area."
-    rings = [LinearRing(poly) for poly in polygons]
-    for i, ring in enumerate(rings):
-        if not ring.is_simple:
-            return f"Polygon #{i + 1} intersects itself."
-    for (i, a), (j, b) in combinations(enumerate(rings), 2):
-        if a.intersects(b):
-            return f"Polygons #{i + 1} and #{j + 1} touch or cross each other."
-    return None
 
 
 if __name__ == "__main__":

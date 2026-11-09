@@ -9,8 +9,8 @@ import random
 import unittest
 from fractions import Fraction
 
-from polygon_skeleton import (GRID_SIZE, NO_GRID, TRIANGLE_ROW_HEIGHT, SQUARE_GRID,
-                              TRIANGLE_GRID, snap_to_grid)
+from app import (GRID_SIZE, NO_GRID, SQUARE_GRID, TRIANGLE_GRID,
+                 TRIANGLE_ROW_HEIGHT, snap_to_grid)
 
 
 class TriangleGridTest(unittest.TestCase):
