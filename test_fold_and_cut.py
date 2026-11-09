@@ -12,8 +12,8 @@ from shapely import LineString, unary_union
 
 from fold_check import (folding_problems, kawasaki_problems,
                         mountain_valley_problems)
-from polygon_skeleton import (FOLD_AND_CUT, MOUNTAIN_VALLEY, compute_creases,
-                              signed_area)
+from polygon_skeleton import (FOLD_AND_CUT, GRID_SIZE, MOUNTAIN_VALLEY,
+                              TRIANGLE_ROW_HEIGHT, compute_creases, signed_area)
 
 WIDTH, HEIGHT = 900, 650
 
@@ -43,6 +43,12 @@ def random_polygon(seed):
             for a in angles for r in [rng.uniform(80, 260)]]
 
 
+def tri(points):
+    """Triangle grid points, given as (column, row) pairs."""
+    return [(GRID_SIZE * (col + row % 2 / 2), TRIANGLE_ROW_HEIGHT * row)
+            for col, row in points]
+
+
 SCENES = {
     "square": [[(300, 200), (500, 200), (500, 400), (300, 400)]],
     "rectangle": [[(240, 240), (600, 240), (600, 400), (240, 400)]],
@@ -56,6 +62,17 @@ SCENES = {
                    (380, 500), (180, 420)]],
     "star": [star(450, 330, 7, 260, 110)],
     "comb": [comb(250, 260)],
+    "hexagon with hole": [tri([(14, 6), (26, 6), (32, 18), (26, 30), (14, 30),
+                               (8, 18)]),
+                          tri([(18, 14), (22, 14), (24, 18), (22, 22),
+                               (18, 22), (16, 18)])],
+    "star of David": [tri([(20, 4), (22, 10), (26, 10), (24, 16), (26, 22),
+                           (22, 22), (20, 28), (18, 22), (14, 22), (16, 16),
+                           (14, 10), (18, 10)])],
+    # Its slanted sides have vertices in the middle, which only works if
+    # they are exactly in line.
+    "triangle grid in line": [tri([(15, 8), (20, 8), (25, 8), (22, 14),
+                                   (20, 18), (17, 14)])],
 }
 SCENES.update({f"random {seed}": [random_polygon(seed)] for seed in range(7)})
 

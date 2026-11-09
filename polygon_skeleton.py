@@ -25,7 +25,12 @@ from shapely import LinearRing
 import fold_and_cut
 import mountain_valley
 
-GRID_SIZE = 20
+GRID_SIZE = 20  # spacing of the grid points, on both grids
+# The triangle grid's row spacing, GRID_SIZE * sqrt(3) / 2, rounded to a
+# multiple of 2**-36. With so few significant bits, multiplying it by a row
+# number is exact, so grid points in line are exactly in line. Otherwise
+# rounding errors would put them slightly off, and CGAL would see a corner.
+TRIANGLE_ROW_HEIGHT = round(GRID_SIZE * math.sqrt(3) / 2 * 2**36) / 2**36
 CLOSE_RADIUS = 12
 POINT_RADIUS = 4
 FILL_COLOR = "#e3ecf9"
@@ -36,6 +41,10 @@ FULL = "full skeleton"
 FOLD_AND_CUT = "fold-and-cut creases"
 MOUNTAIN_VALLEY = "mountain/valley folds"
 
+SQUARE_GRID = "square"
+TRIANGLE_GRID = "triangle"
+NO_GRID = "none"
+
 
 class PolygonApp:
     def __init__(self, root):
@@ -45,13 +54,13 @@ class PolygonApp:
         toolbar = ttk.Frame(root)
         toolbar.pack(side=tk.TOP, fill=tk.X)
 
-        self.snap_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(
-            toolbar,
-            text="Snap to grid",
-            variable=self.snap_var,
-            command=self.redraw,
-        ).pack(side=tk.LEFT, padx=4, pady=4)
+        ttk.Label(toolbar, text="Grid:").pack(side=tk.LEFT, padx=(4, 0))
+        self.grid_var = tk.StringVar(value=SQUARE_GRID)
+        grid_box = ttk.Combobox(toolbar, textvariable=self.grid_var,
+                                values=(SQUARE_GRID, TRIANGLE_GRID, NO_GRID),
+                                state="readonly", width=8)
+        grid_box.pack(side=tk.LEFT, padx=4, pady=4)
+        grid_box.bind("<<ComboboxSelected>>", lambda _event: self.redraw())
 
         ttk.Label(toolbar, text="Show:").pack(side=tk.LEFT, padx=(8, 0))
         self.mode_var = tk.StringVar(value=INSIDE)
@@ -98,10 +107,7 @@ class PolygonApp:
     # --- input handling ---------------------------------------------------
 
     def snap(self, x, y):
-        if self.snap_var.get():
-            return (round(x / GRID_SIZE) * GRID_SIZE,
-                    round(y / GRID_SIZE) * GRID_SIZE)
-        return (x, y)
+        return snap_to_grid(x, y, self.grid_var.get())
 
     def find_vertex(self, x, y):
         """Return (poly_idx, vert_idx) of a closed-polygon vertex near (x, y), or None."""
@@ -243,14 +249,9 @@ class PolygonApp:
             self.canvas.create_polygon(poly, fill=fill, outline="")
 
     def draw_grid(self):
-        if not self.snap_var.get():
-            return
-        w = self.canvas.winfo_width()
-        h = self.canvas.winfo_height()
-        for x in range(0, w, GRID_SIZE):
-            self.canvas.create_line(x, 0, x, h, fill="#eee")
-        for y in range(0, h, GRID_SIZE):
-            self.canvas.create_line(0, y, w, y, fill="#eee")
+        for line in grid_lines(self.grid_var.get(), self.canvas.winfo_width(),
+                               self.canvas.winfo_height()):
+            self.canvas.create_line(line, fill="#eee")
 
     def draw_polygon(self):
         for poly in self.polygons:
@@ -355,6 +356,51 @@ class PolygonApp:
                 f"{mode.capitalize()} of {len(self.polygons)} polygon(s)."
             )
         self.redraw()
+
+
+def snap_to_grid(x, y, grid):
+    """The point of the given grid nearest to (x, y), or (x, y) with no grid.
+
+    The triangle grid's points are the corners of equilateral triangles with
+    horizontal bases: rows TRIANGLE_ROW_HEIGHT apart, with every other row shifted
+    sideways by half a GRID_SIZE.
+    """
+    if grid == SQUARE_GRID:
+        return (round(x / GRID_SIZE) * GRID_SIZE,
+                round(y / GRID_SIZE) * GRID_SIZE)
+    if grid == TRIANGLE_GRID:
+        # Each point's nearest-point region is a hexagon reaching less than a
+        # row height up and down, so the row above y or the one below has it.
+        nearest = []
+        row_below = math.floor(y / TRIANGLE_ROW_HEIGHT)
+        for row in (row_below, row_below + 1):
+            shift = GRID_SIZE / 2 if row % 2 else 0
+            nearest.append((round((x - shift) / GRID_SIZE) * GRID_SIZE + shift,
+                            row * TRIANGLE_ROW_HEIGHT))
+        return min(nearest, key=lambda p: math.dist(p, (x, y)))
+    return (x, y)
+
+
+def grid_lines(grid, width, height):
+    """The lines to draw for the given grid on a width x height canvas.
+
+    Returns (x1, y1, x2, y2) tuples, which may stick out of the canvas.
+    """
+    if grid == SQUARE_GRID:
+        return ([(x, 0, x, height) for x in range(0, width, GRID_SIZE)]
+                + [(0, y, width, y) for y in range(0, height, GRID_SIZE)])
+    if grid == TRIANGLE_GRID:
+        # Besides the rows, the triangle sides run at 60 degrees to them in
+        # both directions, through the points of the top row.
+        dx = height / math.sqrt(3)  # their sideways run from top to bottom
+        n = math.ceil(dx / GRID_SIZE)
+        return ([(0, row * TRIANGLE_ROW_HEIGHT, width, row * TRIANGLE_ROW_HEIGHT)
+                 for row in range(math.ceil(height / TRIANGLE_ROW_HEIGHT))]
+                + [(k * GRID_SIZE, 0, k * GRID_SIZE + dx, height)
+                   for k in range(-n, math.ceil(width / GRID_SIZE) + 1)]
+                + [(k * GRID_SIZE, 0, k * GRID_SIZE - dx, height)
+                   for k in range(0, math.ceil(width / GRID_SIZE) + n + 1)])
+    return []
 
 
 def compute_creases(polygons, mode, width, height):
