@@ -15,8 +15,10 @@ outside of the polygons, plus perpendiculars to the cut edges (see
 fold_and_cut.py), and the mountain/valley mode shows which way to fold each
 crease (see mountain_valley.py). The other modes show the steps leading up
 to it: the skeleton of the inside, of the outside (everything else,
-including the inside of holes), or of both, and the crease pattern without
-its folds.
+including the inside of holes), or of both; the crease pattern without its
+folds; and its corridors, the regions the perpendiculars cut the paper into,
+on which the book builds its proof that the creases fold flat (see
+corridors.py).
 
 Dependencies:
     pip install -r requirements.txt
@@ -28,8 +30,9 @@ from tkinter import ttk, messagebox
 
 import fold_and_cut
 import mountain_valley
+from corridors import find_corridors
 from geometry import (find_polygon_problem, group_holes, nesting_depths,
-                      outside_frame, skeleton_arcs)
+                      outside_frame, signed_area, skeleton_arcs)
 
 GRID_SIZE = 20  # spacing of the grid points, on both grids
 # The triangle grid's row spacing, GRID_SIZE * sqrt(3) / 2, rounded to a
@@ -45,7 +48,13 @@ INSIDE = "inside skeleton"
 OUTSIDE = "outside skeleton"
 FULL = "full skeleton"
 FOLD_AND_CUT = "fold-and-cut creases"
+CORRIDORS = "corridors"
 MOUNTAIN_VALLEY = "mountain/valley folds"
+
+# Fill colours for the corridors: cool ones for linear corridors, warm ones
+# for circular corridors.
+LINEAR_COLORS = ("#cfe2f3", "#d9ead3", "#fff2cc", "#e4d7f5", "#d0e0e3")
+CIRCULAR_COLORS = ("#f4b183", "#f9d38c", "#ea9999")
 
 SQUARE_GRID = "square"
 TRIANGLE_GRID = "triangle"
@@ -72,7 +81,7 @@ class PolygonApp:
         self.mode_var = tk.StringVar(value=INSIDE)
         mode_box = ttk.Combobox(toolbar, textvariable=self.mode_var,
                                 values=(INSIDE, OUTSIDE, FULL, FOLD_AND_CUT,
-                                        MOUNTAIN_VALLEY),
+                                        CORRIDORS, MOUNTAIN_VALLEY),
                                 state="readonly", width=20)
         mode_box.pack(side=tk.LEFT, padx=4, pady=4)
         mode_box.bind("<<ComboboxSelected>>", self.on_mode_change)
@@ -105,6 +114,7 @@ class PolygonApp:
         self.skeleton_edges = []
         self.perpendiculars = []  # (polyline, finished) pairs
         self.folds = []  # (a, b, "M" or "V") triples
+        self.corridors = []
         self.show_skeleton = False
         self.hover = None
         self.drag_target = None
@@ -217,6 +227,7 @@ class PolygonApp:
             self.skeleton_edges = []
             self.perpendiculars = []
             self.folds = []
+            self.corridors = []
             self.show_skeleton = False
             self.set_status(
                 f"Reopened last polygon ({len(self.points)} vertices)."
@@ -229,6 +240,7 @@ class PolygonApp:
         self.skeleton_edges = []
         self.perpendiculars = []
         self.folds = []
+        self.corridors = []
         self.show_skeleton = False
         self.set_status("Cleared.")
         self.redraw()
@@ -240,7 +252,10 @@ class PolygonApp:
 
     def redraw(self):
         self.canvas.delete("all")
-        self.draw_fill()
+        if self.corridors:
+            self.draw_corridors()
+        else:
+            self.draw_fill()
         self.draw_grid()
         self.draw_polygon()
         self.draw_skeleton()
@@ -253,6 +268,15 @@ class PolygonApp:
         for depth, poly in sorted(zip(depths, self.polygons), key=lambda t: t[0]):
             fill = FILL_COLOR if depth % 2 == 0 else "white"
             self.canvas.create_polygon(poly, fill=fill, outline="")
+
+    def draw_corridors(self):
+        # Paint the corridors from the outside in, so that the corridors in
+        # the holes of another one cover it there.
+        colors = corridor_colors(self.corridors)
+        outside_in = sorted(zip(self.corridors, colors),
+                            key=lambda t: -abs(signed_area(t[0].rings[0])))
+        for corridor, color in outside_in:
+            self.canvas.create_polygon(corridor.rings[0], fill=color, outline="")
 
     def draw_grid(self):
         for line in grid_lines(self.grid_var.get(), self.canvas.winfo_width(),
@@ -320,6 +344,7 @@ class PolygonApp:
             self.skeleton_edges = []
             self.perpendiculars = []
             self.folds = []
+            self.corridors = []
             if silent:
                 self.set_status(f"Can't compute skeleton: {problem}")
             else:
@@ -332,6 +357,10 @@ class PolygonApp:
             compute_creases(self.polygons, mode,
                             self.canvas.winfo_width(), self.canvas.winfo_height())
         self.folds = folds or []
+        self.corridors = (find_corridors([p for p, _ in self.perpendiculars],
+                                         self.canvas.winfo_width(),
+                                         self.canvas.winfo_height())
+                          if mode == CORRIDORS and not errors else [])
         unfinished = [p for p, finished in self.perpendiculars if not finished]
 
         if errors:
@@ -351,6 +380,13 @@ class PolygonApp:
             self.set_status(
                 "No mountain/valley assignment makes these creases fold flat: "
                 "the straight skeleton method needs other creases here."
+            )
+        elif mode == CORRIDORS:
+            circular = sum(c.circular for c in self.corridors)
+            self.set_status(
+                f"{len(self.corridors)} corridor(s) on the paper: "
+                f"{len(self.corridors) - circular} linear and {circular} "
+                "circular" + (" (in warm colours)." if circular else ".")
             )
         elif mode == MOUNTAIN_VALLEY:
             self.set_status(
@@ -409,8 +445,19 @@ def grid_lines(grid, width, height):
     return []
 
 
+def corridor_colors(corridors):
+    """A fill colour for each corridor, unlike its neighbours' if possible."""
+    colors = []
+    for corridor in corridors:
+        palette = CIRCULAR_COLORS if corridor.circular else LINEAR_COLORS
+        taken = {colors[n] for n in corridor.neighbours if n < len(colors)}
+        colors.append(next((c for c in palette if c not in taken),
+                           palette[len(colors) % len(palette)]))
+    return colors
+
+
 def compute_creases(polygons, mode, width, height):
-    """Compute the skeleton, and in fold-and-cut mode the perpendiculars too.
+    """Compute the skeleton, and the perpendiculars too for the modes using them.
 
     The paper is the width x height rectangle at the origin. Returns
     (skeleton_edges, perpendiculars, folds, errors): the perpendiculars as
@@ -450,7 +497,7 @@ def compute_creases(polygons, mode, width, height):
 
     perpendiculars = []
     folds = None
-    if mode in (FOLD_AND_CUT, MOUNTAIN_VALLEY) and not errors:
+    if mode in (FOLD_AND_CUT, CORRIDORS, MOUNTAIN_VALLEY) and not errors:
         cut_edges = [(poly[i - 1], poly[i]) for poly in polygons
                      for i in range(len(poly))]
         finished, unfinished = fold_and_cut.perpendiculars(
