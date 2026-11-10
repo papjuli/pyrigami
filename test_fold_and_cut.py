@@ -78,7 +78,8 @@ SCENES = {
 SCENES.update({f"random {seed}": [random_polygon(seed)] for seed in range(7)})
 
 
-# Scenes whose crease pattern has no valid mountain/valley assignment at all.
+# Scenes whose crease pattern has no valid mountain/valley assignment at all,
+# if each perpendicular has to be folded.
 # Telling this apart is the solver's job, so this guards against it giving
 # up its constraints too.
 NOT_FLAT_FOLDABLE = {"random 5"}
