@@ -1,0 +1,17 @@
+19 perpendiculars from 9 skeleton nodes, with 1, 3, 3, 3, 1, 3, 1, 3, 1 perpendiculars.
+leaving out (1, 2): no mountain/valley folds
+leaving out (1, 14): folds flat
+leaving out (2, 14): folds flat
+leaving out (3, 4): folds flat
+leaving out (3, 5): folds flat
+leaving out (4, 5): no mountain/valley folds
+leaving out (6, 8): no mountain/valley folds
+leaving out (6, 12): no mountain/valley folds
+leaving out (8, 12): no mountain/valley folds
+leaving out (9, 10): no mountain/valley folds
+leaving out (9, 11): folds flat
+leaving out (10, 11): folds flat
+leaving out (15, 17): folds flat
+leaving out (15, 18): no mountain/valley folds
+leaving out (17, 18): folds flat
+Of 34 ways to leave perpendiculars out, 15 pass the fold checks, and 8 of those fold flat.

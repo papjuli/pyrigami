@@ -1,0 +1,5 @@
+154 faces, 74848 hard constraints, the same as assign()'s.
+A minimal conflicting set has 44 constraints: 38 taco-tortilla, 4 tortilla-tortilla, 2 taco-taco.
+Their sizes go from 23.3 to 200, and the constraints at least as big as the smallest one already conflict (the solver's cutoffs are at most 0.0316).
+All of them are parity constraints, so following them around makes some face both above and below another one.
+44 of 44 match where the faces land.
