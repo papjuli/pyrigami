@@ -38,4 +38,6 @@ breaks the fold checks. Leaving out two of the three at a node keeps them in
 15 cases, and 8 of these fold flat.
 
 So `random 5` needs the code to choose which perpendiculars to leave
-unfolded, not other creases.
+unfolded, not other creases. The app now does this as the book does, by
+hanging the shadow tree (see `shadow_tree.py`); the scripts here still fold
+every crease, with `compute_creases(..., fold_every_crease=True)`.

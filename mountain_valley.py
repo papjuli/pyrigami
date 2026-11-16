@@ -16,10 +16,13 @@ must satisfy the following.
     in the same order on both sides of it (tortilla-tortilla).
 
 They become clauses for a SAT solver. The straight skeleton method has a
-default assignment for the skeleton creases (fold_and_cut.skeleton_folds),
-which can need exceptions where there are circular corridors, so the RC2
-MaxSAT solver looks for a valid stacking that keeps as many of the defaults
-as possible. The folds are then read off the stacking.
+default assignment for the skeleton creases (fold_and_cut.skeleton_folds).
+The book's folding, which hangs the shadow tree, keeps all of them (see
+shadow_tree.py), so assign() can require them when looking for it.
+Otherwise, as when every perpendicular has to be folded or there are
+circular corridors, they can need exceptions, and the RC2 MaxSAT solver
+looks for a valid stacking that keeps as many of them as possible. The folds
+are then read off the stacking.
 """
 
 from itertools import combinations, product
@@ -27,7 +30,8 @@ from itertools import combinations, product
 import numpy as np
 from pysat.examples.rc2 import RC2
 from pysat.formula import WCNF
-from shapely import LineString, STRtree, get_parts, polygonize, unary_union
+from shapely import (LineString, Point, STRtree, get_parts, polygonize,
+                     unary_union)
 from shapely.affinity import affine_transform
 
 from folded_state import GRID, TOL, fold_paper
@@ -38,13 +42,14 @@ MIN_CROSSING = 1e-3  # ...for at least this long
 MIN_OVERLAP = 1e-4  # creases folded onto the same line overlap at least this
 
 
-def assign(polygons, creases, defaults, width, height):
+def assign(polygons, creases, defaults, width, height, strict=False):
     """Mountain/valley folds for the creases, or None if they can't fold flat.
 
     `creases` is a list of polylines, and `defaults` maps skeleton segments,
     as frozensets of their endpoints, to their default fold, "M" or "V".
-    Returns an (a, b, fold) triple for each crease piece between two vertices
-    of the crease pattern.
+    With strict, the skeleton segments must fold that way; otherwise as many
+    of them as possible do. Returns an (a, b, fold) triple for each crease
+    piece between two vertices of the crease pattern.
     """
     faces, edges, placement, mismatched = fold_paper(polygons, creases,
                                                      width, height)
@@ -122,7 +127,8 @@ def assign(polygons, creases, defaults, width, height):
         fold = defaults.get(frozenset(e.line))
         if fold:
             lit = above(e.right, e.left)
-            wcnf.append([lit if up[e.left] == (fold == "V") else -lit], weight=1)
+            wcnf.append([lit if up[e.left] == (fold == "V") else -lit],
+                        weight=None if strict else 1)
 
     with RC2(wcnf) as rc2:
         model = rc2.compute()
@@ -135,6 +141,23 @@ def assign(polygons, creases, defaults, width, height):
         right_above = (abs(lit) in true) == (lit > 0)
         folds.append((e.a, e.b, "V" if up[e.left] == right_above else "M"))
     return folds
+
+
+def against_defaults(folds, defaults):
+    """The crease pieces in folds, as (a, b) pairs, that are part of a
+    skeleton segment with a default and fold the other way."""
+    segments = [tuple(key) for key in defaults]
+    lines = [LineString(segment) for segment in segments]
+    tree = STRtree(lines)
+    against = []
+    for a, b, fold in folds:
+        on = [k for k in tree.query(LineString((a, b)), predicate="dwithin",
+                                    distance=TOL)
+              if lines[k].distance(Point(a)) < TOL
+              and lines[k].distance(Point(b)) < TOL]
+        if on and defaults[frozenset(segments[on[0]])] != fold:
+            against.append((a, b))
+    return against
 
 
 def folded_line(e, placement):

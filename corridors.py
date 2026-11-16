@@ -8,8 +8,9 @@ shape is a strip, a half-plane, an annulus or a punctured plane. It is
 linear if its walls extend to infinity, and circular if each wall cycles
 back to meet itself. When all corridors are linear, the book shows that the
 crease pattern folds flat, possibly leaving some perpendiculars unfolded
-(Theorem 17.1.6); circular corridors need extra perpendiculars, and are only
-handled when they are "normal" (Theorem 17.1.7).
+(Theorem 17.1.6, see shadow_tree.py); circular corridors need extra
+perpendiculars, and are only handled when they are "normal" (Theorem
+17.1.7).
 
 Here the perpendiculars stop at the edge of the paper, and so do the
 corridors: a wall reaching the edge of the paper counts as extending to
@@ -35,6 +36,9 @@ SHAPES = {(1, 0): "half-plane", (2, 0): "strip",
 class Wall(NamedTuple):
     points: list  # along the wall; a closed wall ends where it starts
     closed: bool  # whether it cycles back to meet itself
+    # The connected component of perpendiculars on the paper it is part of,
+    # numbered from 0.
+    component: int
 
 
 class Corridor(NamedTuple):
@@ -84,6 +88,23 @@ def find_corridors(perpendiculars, width, height):
         x, y = graph.vertices[v]
         return min(x, y, width - x, height - y) < 2 * GRID
 
+    # The connected components of the perpendiculars.
+    parent = list(range(len(graph.vertices)))
+
+    def find(v):
+        while parent[v] != v:
+            parent[v] = parent[parent[v]]
+            v = parent[v]
+        return v
+
+    for e, (i, j) in enumerate(graph.edges):
+        if is_wall(2 * e):
+            parent[find(i)] = find(j)
+    numbers = {}
+
+    def component(h):
+        return numbers.setdefault(find(graph.origin(h)), len(numbers))
+
     def walls_along(cycle):
         """The walls along a boundary cycle.
 
@@ -94,14 +115,15 @@ def find_corridors(perpendiculars, width, height):
                   if not is_wall(h) or on_paper_edge(graph.origin(h))]
         if not breaks:
             points = graph.points(cycle)
-            return [Wall(points + points[:1], True)]
+            return [Wall(points + points[:1], True, component(cycle[0]))]
         cycle = cycle[breaks[0]:] + cycle[:breaks[0]]
         walls, run = [], []
         for h in cycle + [None]:
             if h is None or not is_wall(h) or on_paper_edge(graph.origin(h)):
                 if run:
                     end = graph.vertices[graph.head(run[-1])]
-                    walls.append(Wall(graph.points(run) + [end], False))
+                    walls.append(Wall(graph.points(run) + [end], False,
+                                      component(run[0])))
                 run = []
             if h is not None and is_wall(h):
                 run.append(h)

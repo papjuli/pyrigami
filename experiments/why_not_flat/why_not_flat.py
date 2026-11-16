@@ -55,7 +55,8 @@ class Constraint(NamedTuple):
 
 
 def assign_inputs(polygons):
-    """Compute the scene's creases, capturing what assign() gets and builds.
+    """Compute the scene's creases, capturing what assign() gets and builds
+    when every crease is folded.
 
     Returns (args, wcnf, folds): assign()'s arguments, the formula it hands
     to the MaxSAT solver, and its result. args is None if assign() wasn't
@@ -74,8 +75,8 @@ def assign_inputs(polygons):
 
     mountain_valley.assign, mountain_valley.RC2 = spy_assign, spy_rc2
     try:
-        _, _, folds, _ = compute_creases(polygons, MOUNTAIN_VALLEY,
-                                         WIDTH, HEIGHT)
+        folds = compute_creases(polygons, MOUNTAIN_VALLEY, WIDTH, HEIGHT,
+                                fold_every_crease=True).folds
     finally:
         mountain_valley.assign, mountain_valley.RC2 = assign, rc2
     return captured.get("args"), captured.get("wcnf"), folds

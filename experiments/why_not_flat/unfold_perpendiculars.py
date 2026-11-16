@@ -37,7 +37,7 @@ def main():
         sys.exit("Some perpendiculars don't finish.")
     polygons, creases, defaults, width, height = inputs
     # assign() gets the skeleton arcs followed by the perpendiculars.
-    skeleton, _, _, _ = compute_creases(polygons, FOLD_AND_CUT, WIDTH, HEIGHT)
+    skeleton = compute_creases(polygons, FOLD_AND_CUT, WIDTH, HEIGHT).skeleton
     skeleton, perpendiculars = creases[:len(skeleton)], creases[len(skeleton):]
 
     by_node = defaultdict(list)

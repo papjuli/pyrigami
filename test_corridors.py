@@ -52,8 +52,8 @@ class CorridorTest(unittest.TestCase):
     def test_scenes(self):
         for name, polygons in SCENES.items():
             with self.subTest(name):
-                _, perpendiculars, _, _ = compute_creases(
-                    polygons, FOLD_AND_CUT, WIDTH, HEIGHT)
+                perpendiculars = compute_creases(
+                    polygons, FOLD_AND_CUT, WIDTH, HEIGHT).perpendiculars
                 corridors = find_corridors([p for p, _ in perpendiculars],
                                            WIDTH, HEIGHT)
                 self.assertAlmostEqual(sum(c.area for c in corridors),

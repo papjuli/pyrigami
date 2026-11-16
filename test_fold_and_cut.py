@@ -15,6 +15,7 @@ from app import (FOLD_AND_CUT, GRID_SIZE, MOUNTAIN_VALLEY, TRIANGLE_ROW_HEIGHT,
 from fold_check import (folding_problems, kawasaki_problems,
                         mountain_valley_problems)
 from geometry import signed_area
+from shadow_tree import split_perpendiculars
 
 WIDTH, HEIGHT = 900, 650
 
@@ -84,15 +85,24 @@ SCENES.update({f"random {seed}": [random_polygon(seed)] for seed in range(7)})
 # up its constraints too.
 NOT_FLAT_FOLDABLE = {"random 5"}
 
+# Scenes that the book's folding, hanging the shadow tree and folding each
+# skeleton crease the default way, doesn't fold flat. In the first three,
+# some skeleton creases have to fold against the default even with every
+# perpendicular folded; in the star, at a node where perpendiculars were left
+# out, and the star of David has circular corridors, so it has no shadow
+# tree. In random 0, the corridors on the paper make a shadow tree, but no
+# way of hanging it works, while folding every crease does.
+NOT_BOOK_FOLDING = {"star", "star of David", "triangle grid in line",
+                    "random 0"}
+
 
 class FoldAndCutTest(unittest.TestCase):
     def creases(self, polygons):
-        skeleton, perpendiculars, _, errors = compute_creases(
-            polygons, FOLD_AND_CUT, WIDTH, HEIGHT)
-        self.assertEqual(errors, [])
-        self.assertTrue(all(finished for _, finished in perpendiculars),
+        creases = compute_creases(polygons, FOLD_AND_CUT, WIDTH, HEIGHT)
+        self.assertEqual(creases.errors, [])
+        self.assertTrue(all(finished for _, finished in creases.perpendiculars),
                         "some perpendiculars never finish")
-        return skeleton + [polyline for polyline, _ in perpendiculars]
+        return creases.skeleton + [p for p, _ in creases.perpendiculars]
 
     def test_scenes_fold_and_cut(self):
         for name, polygons in SCENES.items():
@@ -105,8 +115,8 @@ class FoldAndCutTest(unittest.TestCase):
     def test_perpendiculars_do_not_overlap(self):
         for name, polygons in SCENES.items():
             with self.subTest(name):
-                _, perpendiculars, _, _ = compute_creases(
-                    polygons, FOLD_AND_CUT, WIDTH, HEIGHT)
+                perpendiculars = compute_creases(
+                    polygons, FOLD_AND_CUT, WIDTH, HEIGHT).perpendiculars
                 lines = [LineString(p) for p, _ in perpendiculars]
                 self.assertAlmostEqual(
                     unary_union(lines, grid_size=1e-6).length,
@@ -114,7 +124,7 @@ class FoldAndCutTest(unittest.TestCase):
 
     def test_checks_notice_a_missing_perpendicular(self):
         polygons = SCENES["square"]
-        skeleton, perpendiculars, _, _ = compute_creases(
+        skeleton, perpendiculars, *_ = compute_creases(
             polygons, FOLD_AND_CUT, WIDTH, HEIGHT)
         creases = skeleton + [polyline for polyline, _ in perpendiculars[1:]]
         self.assertNotEqual(
@@ -124,18 +134,54 @@ class FoldAndCutTest(unittest.TestCase):
     def test_mountain_valley_folds(self):
         for name, polygons in SCENES.items():
             with self.subTest(name):
-                _, _, folds, _ = compute_creases(
-                    polygons, MOUNTAIN_VALLEY, WIDTH, HEIGHT)
+                creases = compute_creases(polygons, MOUNTAIN_VALLEY,
+                                          WIDTH, HEIGHT)
+                self.assertIsNotNone(creases.folds)
+                self.assertEqual(
+                    mountain_valley_problems(creases.folds, WIDTH, HEIGHT), [])
+
+    def test_folding_every_crease(self):
+        for name, polygons in SCENES.items():
+            with self.subTest(name):
+                creases = compute_creases(polygons, MOUNTAIN_VALLEY,
+                                          WIDTH, HEIGHT, fold_every_crease=True)
+                self.assertEqual(creases.unfolded, [])
                 if name in NOT_FLAT_FOLDABLE:
-                    self.assertIsNone(folds)
+                    self.assertIsNone(creases.folds)
                 else:
-                    self.assertIsNotNone(folds)
-                    self.assertEqual(
-                        mountain_valley_problems(folds, WIDTH, HEIGHT), [])
+                    self.assertIsNotNone(creases.folds)
+                    self.assertEqual(mountain_valley_problems(
+                        creases.folds, WIDTH, HEIGHT), [])
+
+    def test_book_folding(self):
+        for name, polygons in SCENES.items():
+            with self.subTest(name):
+                creases = compute_creases(polygons, MOUNTAIN_VALLEY,
+                                          WIDTH, HEIGHT)
+                if name in NOT_BOOK_FOLDING:
+                    # It folds every crease instead.
+                    self.assertEqual(creases.unfolded, [])
+                    continue
+                self.assertEqual(creases.against_default, [])
+                # What's left of the crease pattern still folds and cuts.
+                folded = [polyline for polyline, _ in creases.perpendiculars]
+                folded, _ = split_perpendiculars(
+                    folded, [s for u in creases.unfolded
+                             for s in zip(u, u[1:])])
+                kept = creases.skeleton + folded
+                self.assertEqual(
+                    folding_problems(polygons, kept, WIDTH, HEIGHT), [])
+                self.assertEqual(kawasaki_problems(kept, WIDTH, HEIGHT), [])
+
+    def test_random_5_leaves_perpendiculars_unfolded(self):
+        creases = compute_creases(SCENES["random 5"], MOUNTAIN_VALLEY,
+                                  WIDTH, HEIGHT)
+        self.assertNotEqual(creases.unfolded, [])
+        self.assertEqual(creases.against_default, [])
 
     def test_square_skeleton_is_mountain_folds(self):
         # The diagonals bisect convex angles inside and reflex ones outside.
-        skeleton, _, folds, _ = compute_creases(
+        skeleton, _, folds, *_ = compute_creases(
             SCENES["square"], MOUNTAIN_VALLEY, WIDTH, HEIGHT)
         assert folds is not None
         diagonals = unary_union([LineString(edge) for edge in skeleton])
@@ -145,8 +191,8 @@ class FoldAndCutTest(unittest.TestCase):
         self.assertEqual(set(on_diagonals), {"M"})
 
     def test_check_notices_a_wrong_fold(self):
-        _, _, folds, _ = compute_creases(
-            SCENES["square"], MOUNTAIN_VALLEY, WIDTH, HEIGHT)
+        folds = compute_creases(
+            SCENES["square"], MOUNTAIN_VALLEY, WIDTH, HEIGHT).folds
         assert folds is not None
         a, b, fold = folds[0]
         folds = [(a, b, "V" if fold == "M" else "M")] + folds[1:]

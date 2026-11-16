@@ -12,13 +12,14 @@ side by side are separate parts.
 The folds come from the straight skeleton method of Demaine, Demaine and
 Lubiw. Its crease pattern is the straight skeleton of the inside and the
 outside of the polygons, plus perpendiculars to the cut edges (see
-fold_and_cut.py), and the mountain/valley mode shows which way to fold each
-crease (see mountain_valley.py). The other modes show the steps leading up
-to it: the skeleton of the inside, of the outside (everything else,
-including the inside of holes), or of both; the crease pattern without its
-folds; and its corridors, the regions the perpendiculars cut the paper into,
-on which the book builds its proof that the creases fold flat (see
-corridors.py).
+fold_and_cut.py). The mountain/valley mode shows which way to fold each
+crease (see mountain_valley.py), folding them as Geometric Folding
+Algorithms does where it can, which leaves some perpendiculars unfolded
+(see shadow_tree.py). The other modes show the steps leading up to it: the
+skeleton of the inside, of the outside (everything else, including the
+inside of holes), or of both; the crease pattern without its folds; and its
+corridors, the regions the perpendiculars cut the paper into, on which the
+book builds its proof that the creases fold flat (see corridors.py).
 
 Dependencies:
     pip install -r requirements.txt
@@ -27,12 +28,14 @@ Dependencies:
 import math
 import tkinter as tk
 from tkinter import ttk, messagebox
+from typing import NamedTuple
 
 import fold_and_cut
 import mountain_valley
 from corridors import find_corridors
 from geometry import (find_polygon_problem, group_holes, nesting_depths,
                       outside_frame, signed_area, skeleton_arcs)
+from shadow_tree import hangings, split_perpendiculars
 
 GRID_SIZE = 20  # spacing of the grid points, on both grids
 # The triangle grid's row spacing, GRID_SIZE * sqrt(3) / 2, rounded to a
@@ -115,6 +118,8 @@ class PolygonApp:
         self.perpendiculars = []  # (polyline, finished) pairs
         self.folds = []  # (a, b, "M" or "V") triples
         self.corridors = []
+        self.unfolded = []  # parts of perpendiculars the folds leave unfolded
+        self.against_default = set()  # skeleton pieces folding the other way
         self.show_skeleton = False
         self.hover = None
         self.drag_target = None
@@ -228,6 +233,8 @@ class PolygonApp:
             self.perpendiculars = []
             self.folds = []
             self.corridors = []
+            self.unfolded = []
+            self.against_default = set()
             self.show_skeleton = False
             self.set_status(
                 f"Reopened last polygon ({len(self.points)} vertices)."
@@ -241,6 +248,8 @@ class PolygonApp:
         self.perpendiculars = []
         self.folds = []
         self.corridors = []
+        self.unfolded = []
+        self.against_default = set()
         self.show_skeleton = False
         self.set_status("Cleared.")
         self.redraw()
@@ -313,9 +322,12 @@ class PolygonApp:
 
     def draw_skeleton(self):
         if self.folds:
+            for polyline in self.unfolded:
+                self.canvas.create_line(polyline, fill="#999", dash=(4, 3))
             for a, b, fold in self.folds:
                 color = "#d23" if fold == "M" else "#1f5fd0"
-                self.canvas.create_line(a, b, fill=color, width=2)
+                dash = (8, 4) if (a, b) in self.against_default else ()
+                self.canvas.create_line(a, b, fill=color, width=2, dash=dash)
             return
         for (x1, y1), (x2, y2) in self.skeleton_edges:
             self.canvas.create_line(x1, y1, x2, y2,
@@ -345,6 +357,8 @@ class PolygonApp:
             self.perpendiculars = []
             self.folds = []
             self.corridors = []
+            self.unfolded = []
+            self.against_default = set()
             if silent:
                 self.set_status(f"Can't compute skeleton: {problem}")
             else:
@@ -353,10 +367,15 @@ class PolygonApp:
             return
 
         mode = self.mode_var.get()
-        self.skeleton_edges, self.perpendiculars, folds, errors = \
-            compute_creases(self.polygons, mode,
-                            self.canvas.winfo_width(), self.canvas.winfo_height())
+        creases = compute_creases(self.polygons, mode,
+                                  self.canvas.winfo_width(),
+                                  self.canvas.winfo_height())
+        self.skeleton_edges = creases.skeleton
+        self.perpendiculars = creases.perpendiculars
+        folds, errors = creases.folds, creases.errors
         self.folds = folds or []
+        self.unfolded = creases.unfolded
+        self.against_default = set(creases.against_default)
         self.corridors = (find_corridors([p for p, _ in self.perpendiculars],
                                          self.canvas.winfo_width(),
                                          self.canvas.winfo_height())
@@ -378,8 +397,10 @@ class PolygonApp:
             )
         elif mode == MOUNTAIN_VALLEY and folds is None:
             self.set_status(
-                "No mountain/valley assignment makes these creases fold flat: "
-                "the straight skeleton method needs other creases here."
+                "No mountain/valley assignment makes these creases fold flat, "
+                "with every perpendicular folded or with the shadow tree's "
+                "ones left unfolded: the straight skeleton method needs other "
+                "creases here."
             )
         elif mode == CORRIDORS:
             circular = sum(c.circular for c in self.corridors)
@@ -389,9 +410,15 @@ class PolygonApp:
                 "circular" + (" (in warm colours)." if circular else ".")
             )
         elif mode == MOUNTAIN_VALLEY:
+            against = len(self.against_default)
             self.set_status(
                 f"Mountain folds (red) and valley folds (blue) for "
-                f"{len(self.polygons)} polygon(s)."
+                f"{len(self.polygons)} polygon(s), "
+                + (f"hanging the shadow tree: {len(self.unfolded)} piece(s) "
+                   "of perpendiculars stay unfolded (grey)"
+                   if self.unfolded else "with every crease folded")
+                + (f"; {against} skeleton crease piece(s) fold against the "
+                   "default (dashed)." if against else ".")
             )
         else:
             self.set_status(
@@ -456,16 +483,28 @@ def corridor_colors(corridors):
     return colors
 
 
-def compute_creases(polygons, mode, width, height):
+class Creases(NamedTuple):
+    """The creases from compute_creases()."""
+    skeleton: list  # the skeleton edges, as (a, b) pairs
+    perpendiculars: list  # (polyline, finished) pairs
+    # In mountain/valley mode, (a, b, "M" or "V") for each crease piece,
+    # unless some perpendiculars don't finish or the creases can't fold flat;
+    # otherwise None.
+    folds: list | None
+    errors: list  # (label, exception) pairs for the regions CGAL failed on
+    unfolded: list  # the parts of perpendiculars the folds leave unfolded
+    # The skeleton crease pieces in folds that fold against their default,
+    # as (a, b) pairs.
+    against_default: list
+
+
+def compute_creases(polygons, mode, width, height, fold_every_crease=False):
     """Compute the skeleton, and the perpendiculars too for the modes using them.
 
     The paper is the width x height rectangle at the origin. Returns
-    (skeleton_edges, perpendiculars, folds, errors): the perpendiculars as
-    (polyline, finished) pairs, and the errors as (label, exception) pairs
-    for the regions CGAL failed on, in which case there are no perpendiculars.
-    In mountain/valley mode, folds holds (a, b, "M" or "V") for each crease
-    piece, unless some perpendiculars don't finish or the creases can't fold
-    flat; otherwise it's None.
+    Creases. If CGAL fails on some region, there are no perpendiculars.
+    The folds come from find_folds(), or with fold_every_crease, from
+    folding every crease.
     """
     # Each region to skeletonize is a (label, outer, holes, inside) tuple.
     regions = []
@@ -496,7 +535,7 @@ def compute_creases(polygons, mode, width, height):
         skeletons.append((arcs, [outer] + holes, inside))
 
     perpendiculars = []
-    folds = None
+    folds, unfolded, against = None, [], []
     if mode in (FOLD_AND_CUT, CORRIDORS, MOUNTAIN_VALLEY) and not errors:
         cut_edges = [(poly[i - 1], poly[i]) for poly in polygons
                      for i in range(len(poly))]
@@ -505,10 +544,45 @@ def compute_creases(polygons, mode, width, height):
         perpendiculars = ([(p, True) for p in finished]
                           + [(p, False) for p in unfinished])
         if mode == MOUNTAIN_VALLEY and not unfinished:
-            folds = mountain_valley.assign(
-                polygons, edges + finished,
-                fold_and_cut.skeleton_folds(skeletons), width, height)
-    return edges, perpendiculars, folds, errors
+            defaults = fold_and_cut.skeleton_folds(skeletons)
+            if fold_every_crease:
+                folds = mountain_valley.assign(polygons, edges + finished,
+                                               defaults, width, height)
+            else:
+                folds, unfolded = find_folds(polygons, edges, finished,
+                                             defaults, width, height)
+            if folds:
+                against = mountain_valley.against_defaults(folds, defaults)
+    return Creases(edges, perpendiculars, folds, errors, unfolded, against)
+
+
+def find_folds(polygons, skeleton, perpendiculars, defaults, width, height):
+    """Mountain/valley folds, and the parts of perpendiculars left unfolded.
+
+    The skeleton and perpendiculars are the creases, and defaults the
+    skeleton creases' default folds. The folds are None if nothing works.
+
+    This first tries the book's folding: hang the shadow tree, and fold every
+    skeleton crease the default way (see shadow_tree.py), trying each vertex
+    to hang it from. If that doesn't fold flat, it folds every crease, and
+    failing that, hangs the tree from the first vertex, either way keeping
+    as many defaults as possible.
+    """
+    corridors = find_corridors(perpendiculars, width, height)
+    splits = [split_perpendiculars(perpendiculars, unfolded)
+              for unfolded in hangings(corridors) or []]
+    for folded, unfolded in splits:
+        folds = mountain_valley.assign(polygons, skeleton + folded, defaults,
+                                       width, height, strict=True)
+        if folds is not None:
+            return folds, unfolded
+    folds = mountain_valley.assign(polygons, skeleton + perpendiculars,
+                                   defaults, width, height)
+    if folds is None and splits and splits[0][1]:
+        folded, unfolded = splits[0]
+        return mountain_valley.assign(polygons, skeleton + folded, defaults,
+                                      width, height), unfolded
+    return folds, []
 
 
 if __name__ == "__main__":
