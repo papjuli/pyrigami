@@ -29,7 +29,7 @@ faces land. For `random 5`:
 Geometric Folding Algorithms (Demaine and O'Rourke, Section 17.1) proves that
 the crease pattern folds flat when all its corridors are linear, but with
 "all creases except possibly for some perpendicular edges" (Theorem 17.1.6).
-All 11 of `random 5`'s corridors are linear, at least on the paper, as the
+All 11 of `random 5`'s corridors are linear, in the whole plane, as the
 app's corridors mode shows.
 
 `unfold_perpendiculars.py` leaves out each perpendicular, and each pair

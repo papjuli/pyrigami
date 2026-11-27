@@ -56,20 +56,50 @@ def merge_close_points(points, tol=1e-7):
     return merged
 
 
+# How far out the frame around everything is, in diagonals of the box
+# holding the polygons and the canvas.
+FRAME_MARGIN = 7
+
+
+def bounding_box(polygons, width, height):
+    """The box (x0, y0, x1, y1) holding the polygons and the canvas."""
+    xs = [0, width] + [x for poly in polygons for x, _ in poly]
+    ys = [0, height] + [y for poly in polygons for _, y in poly]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def outside_frame(polygons, width, height):
     """A rectangle around the polygons, far enough out not to affect the view.
 
     The frame's own wavefront can only change the skeleton at points farther
     than (margin - d) / 2 from the polygons' bounding box, where d is that
-    box's diagonal. So a margin of three times the diagonal of the box holding
-    both the polygons and the canvas keeps everything on the canvas exact.
+    box's diagonal. A point within r of the box holding both the polygons and
+    the canvas, with a diagonal D of at least d, is within r + D of the
+    polygons' box. So with a margin of FRAME_MARGIN * D, the skeleton is
+    exact within (FRAME_MARGIN - 3) / 2 * D of the box holding both, which
+    plane_bounds() relies on.
     """
-    xs = [0, width] + [x for poly in polygons for x, _ in poly]
-    ys = [0, height] + [y for poly in polygons for _, y in poly]
-    margin = 3 * math.hypot(max(xs) - min(xs), max(ys) - min(ys))
-    x0, y0 = min(xs) - margin, min(ys) - margin
-    x1, y1 = max(xs) + margin, max(ys) + margin
-    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    x0, y0, x1, y1 = bounding_box(polygons, width, height)
+    margin = FRAME_MARGIN * math.hypot(x1 - x0, y1 - y0)
+    return [(x0 - margin, y0 - margin), (x1 + margin, y0 - margin),
+            (x1 + margin, y1 + margin), (x0 - margin, y1 + margin)]
+
+
+def plane_bounds(polygons, width, height):
+    """A box (x0, y0, x1, y1) around the canvas standing in for the plane.
+
+    The outside skeleton is exact in it: grown by (FRAME_MARGIN - 3) / 2 * D
+    / sqrt(2) on each side, the box holding the polygons and the canvas,
+    with diagonal D, keeps all its points within (FRAME_MARGIN - 3) / 2 * D
+    of it (see outside_frame). The skeleton nodes, where wavefronts collide,
+    are well within that: in the test scenes, at most two thirds of D out.
+    So beyond this box there are only the unbounded skeleton faces of the
+    edges of the polygons' convex hull, and the bisectors between them.
+    """
+    x0, y0, x1, y1 = bounding_box(polygons, width, height)
+    reach = (FRAME_MARGIN - 3) / 2 * math.hypot(x1 - x0, y1 - y0)
+    grow = reach / math.sqrt(2)
+    return x0 - grow, y0 - grow, x1 + grow, y1 + grow
 
 
 def signed_area(poly):

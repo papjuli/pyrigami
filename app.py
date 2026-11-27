@@ -18,7 +18,7 @@ Algorithms does where it can, which leaves some perpendiculars unfolded
 (see shadow_tree.py). The other modes show the steps leading up to it: the
 skeleton of the inside, of the outside (everything else, including the
 inside of holes), or of both; the crease pattern without its folds; and its
-corridors, the regions the perpendiculars cut the paper into, on which the
+corridors, the regions the perpendiculars cut the plane into, on which the
 book builds its proof that the creases fold flat (see corridors.py).
 
 Dependencies:
@@ -30,11 +30,13 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from typing import NamedTuple
 
+from shapely import Polygon, box
+
 import fold_and_cut
 import mountain_valley
 from corridors import find_corridors
 from geometry import (find_polygon_problem, group_holes, nesting_depths,
-                      outside_frame, signed_area, skeleton_arcs)
+                      outside_frame, plane_bounds, signed_area, skeleton_arcs)
 from shadow_tree import hangings, split_perpendiculars
 
 GRID_SIZE = 20  # spacing of the grid points, on both grids
@@ -376,10 +378,7 @@ class PolygonApp:
         self.folds = folds or []
         self.unfolded = creases.unfolded
         self.against_default = set(creases.against_default)
-        self.corridors = (find_corridors([p for p, _ in self.perpendiculars],
-                                         self.canvas.winfo_width(),
-                                         self.canvas.winfo_height())
-                          if mode == CORRIDORS and not errors else [])
+        self.corridors = creases.corridors if mode == CORRIDORS else []
         unfinished = [p for p, finished in self.perpendiculars if not finished]
 
         if errors:
@@ -403,10 +402,16 @@ class PolygonApp:
                 "creases here."
             )
         elif mode == CORRIDORS:
-            circular = sum(c.circular for c in self.corridors)
+            # The corridors are in the plane; count the ones on the paper.
+            paper = box(0, 0, self.canvas.winfo_width(),
+                        self.canvas.winfo_height())
+            shown = [c for c in self.corridors
+                     if Polygon(c.rings[0], c.rings[1:]).intersection(paper).area
+                     > 1e-6]
+            circular = sum(c.circular for c in shown)
             self.set_status(
-                f"{len(self.corridors)} corridor(s) on the paper: "
-                f"{len(self.corridors) - circular} linear and {circular} "
+                f"{len(shown)} corridor(s) on the paper: "
+                f"{len(shown) - circular} linear and {circular} "
                 "circular" + (" (in warm colours)." if circular else ".")
             )
         elif mode == MOUNTAIN_VALLEY:
@@ -486,7 +491,8 @@ def corridor_colors(corridors):
 class Creases(NamedTuple):
     """The creases from compute_creases()."""
     skeleton: list  # the skeleton edges, as (a, b) pairs
-    perpendiculars: list  # (polyline, finished) pairs
+    # The perpendiculars' parts on the paper, as (polyline, finished) pairs.
+    perpendiculars: list
     # In mountain/valley mode, (a, b, "M" or "V") for each crease piece,
     # unless some perpendiculars don't finish or the creases can't fold flat;
     # otherwise None.
@@ -496,6 +502,8 @@ class Creases(NamedTuple):
     # The skeleton crease pieces in folds that fold against their default,
     # as (a, b) pairs.
     against_default: list
+    # In the corridors and mountain/valley modes, the corridors in the plane.
+    corridors: list
 
 
 def compute_creases(polygons, mode, width, height, fold_every_crease=False):
@@ -535,48 +543,67 @@ def compute_creases(polygons, mode, width, height, fold_every_crease=False):
         skeletons.append((arcs, [outer] + holes, inside))
 
     perpendiculars = []
-    folds, unfolded, against = None, [], []
+    folds, unfolded, against, corridors = None, [], [], []
     if mode in (FOLD_AND_CUT, CORRIDORS, MOUNTAIN_VALLEY) and not errors:
         cut_edges = [(poly[i - 1], poly[i]) for poly in polygons
                      for i in range(len(poly))]
+        bounds = plane_bounds(polygons, width, height)
         finished, unfinished = fold_and_cut.perpendiculars(
-            skeletons, cut_edges, width, height)
-        perpendiculars = ([(p, True) for p in finished]
-                          + [(p, False) for p in unfinished])
+            skeletons, cut_edges, bounds)
+        perpendiculars = (
+            [(p, True) for p in fold_and_cut.on_paper(finished, width, height)]
+            + [(p, False)
+               for p in fold_and_cut.on_paper(unfinished, width, height)])
+        if mode in (CORRIDORS, MOUNTAIN_VALLEY):
+            corridors = find_corridors(finished + unfinished, bounds)
         if mode == MOUNTAIN_VALLEY and not unfinished:
             defaults = fold_and_cut.skeleton_folds(skeletons)
             if fold_every_crease:
-                folds = mountain_valley.assign(polygons, edges + finished,
-                                               defaults, width, height)
+                folds = mountain_valley.assign(
+                    polygons, edges + [p for p, _ in perpendiculars],
+                    defaults, width, height)
             else:
                 folds, unfolded = find_folds(polygons, edges, finished,
-                                             defaults, width, height)
+                                             corridors, defaults, width, height)
             if folds:
                 against = mountain_valley.against_defaults(folds, defaults)
-    return Creases(edges, perpendiculars, folds, errors, unfolded, against)
+    return Creases(edges, perpendiculars, folds, errors, unfolded, against,
+                   corridors)
 
 
-def find_folds(polygons, skeleton, perpendiculars, defaults, width, height):
+def find_folds(polygons, skeleton, perpendiculars, corridors, defaults,
+               width, height):
     """Mountain/valley folds, and the parts of perpendiculars left unfolded.
 
-    The skeleton and perpendiculars are the creases, and defaults the
-    skeleton creases' default folds. The folds are None if nothing works.
+    The creases are the skeleton and the perpendiculars, which are in the
+    plane, as are their corridors; defaults are the skeleton creases'
+    default folds. The folds, which are None if nothing works, and the
+    unfolded parts are on the paper.
 
     This first tries the book's folding: hang the shadow tree, and fold every
     skeleton crease the default way (see shadow_tree.py), trying each vertex
-    to hang it from. If that doesn't fold flat, it folds every crease, and
-    failing that, hangs the tree from the first vertex, either way keeping
-    as many defaults as possible.
+    to hang it from, starting with the ones leaving the least length of
+    perpendiculars unfolded on the paper. If that doesn't fold flat, it folds
+    every crease, and failing that, hangs the tree from the first vertex,
+    either way keeping as many defaults as possible.
     """
-    corridors = find_corridors(perpendiculars, width, height)
-    splits = [split_perpendiculars(perpendiculars, unfolded)
-              for unfolded in hangings(corridors) or []]
+    def paper(polylines):
+        return fold_and_cut.on_paper(polylines, width, height)
+
+    def length(polylines):
+        return sum(math.dist(a, b) for p in polylines for a, b in zip(p, p[1:]))
+
+    # Hanging the tree from each vertex, least unfolded on the paper first.
+    splits = sorted((tuple(map(paper, split_perpendiculars(perpendiculars,
+                                                           unfolded)))
+                     for unfolded in hangings(corridors) or []),
+                    key=lambda split: length(split[1]))
     for folded, unfolded in splits:
         folds = mountain_valley.assign(polygons, skeleton + folded, defaults,
                                        width, height, strict=True)
         if folds is not None:
             return folds, unfolded
-    folds = mountain_valley.assign(polygons, skeleton + perpendiculars,
+    folds = mountain_valley.assign(polygons, skeleton + paper(perpendiculars),
                                    defaults, width, height)
     if folds is None and splits and splits[0][1]:
         folded, unfolded = splits[0]

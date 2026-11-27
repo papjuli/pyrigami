@@ -29,14 +29,13 @@ each skeleton crease folds as fold_and_cut.skeleton_folds() says along its
 whole length. The solver in mountain_valley.py then finds the stacking of
 the layers, and with it which way each perpendicular starts.
 
-Here the corridors are the ones on the paper, though, and the crease pattern
-differs from the book's: perpendiculars only start from skeleton nodes on
-the paper, and some are left out in pairs (see fold_and_cut.py). So on the
-paper this folding doesn't always work, and which vertex the tree hangs from
-can matter.
+This doesn't always work, though. Degenerate shapes, like a regular star
+with all its skeleton arcs meeting in the middle, can need some skeleton
+creases to fold against the default. And in some shapes, hanging the tree
+from one particular vertex leaves no way of stacking the layers with the
+default folds, while hanging it from the others does.
 """
 
-import math
 from collections import deque
 
 from shapely import LineString, Point, unary_union
@@ -85,9 +84,9 @@ def hangings(corridors):
     """The ways to hang the shadow tree, as the wall segments each leaves
     unfolded.
 
-    There is one for each vertex to hang it from, starting with the ones
-    leaving the least length of perpendiculars unfolded. Each is a list of
-    (a, b) segments. Returns None if the corridors don't form a shadow tree.
+    There is one for each vertex to hang it from, in order, and each is a
+    list of (a, b) segments. Returns None if the corridors don't form a
+    shadow tree.
     """
     tree = shadow_tree(corridors)
     if tree is None:
@@ -95,9 +94,7 @@ def hangings(corridors):
     vertices, segments = tree
     if not vertices:
         return [[]]  # no perpendiculars to leave unfolded
-    return sorted((hang(corridors, segments, v) for v in sorted(vertices)),
-                  key=lambda unfolded: sum(math.dist(a, b)
-                                           for a, b in unfolded))
+    return [hang(corridors, segments, v) for v in sorted(vertices)]
 
 
 def hang(corridors, segments, root):

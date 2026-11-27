@@ -86,14 +86,12 @@ SCENES.update({f"random {seed}": [random_polygon(seed)] for seed in range(7)})
 NOT_FLAT_FOLDABLE = {"random 5"}
 
 # Scenes that the book's folding, hanging the shadow tree and folding each
-# skeleton crease the default way, doesn't fold flat. In the first three,
-# some skeleton creases have to fold against the default even with every
-# perpendicular folded; in the star, at a node where perpendiculars were left
-# out, and the star of David has circular corridors, so it has no shadow
-# tree. In random 0, the corridors on the paper make a shadow tree, but no
-# way of hanging it works, while folding every crease does.
-NOT_BOOK_FOLDING = {"star", "star of David", "triangle grid in line",
-                    "random 0"}
+# skeleton crease the default way, doesn't fold flat. All three are
+# degenerate: all the skeleton arcs of the star meet in the middle, with no
+# perpendiculars, the star of David has circular corridors, so it has no
+# shadow tree, and the triangle grid in line has cut edges in line. Some
+# skeleton creases then have to fold against the default.
+NOT_BOOK_FOLDING = {"star", "star of David", "triangle grid in line"}
 
 
 class FoldAndCutTest(unittest.TestCase):
@@ -121,6 +119,19 @@ class FoldAndCutTest(unittest.TestCase):
                 self.assertAlmostEqual(
                     unary_union(lines, grid_size=1e-6).length,
                     sum(line.length for line in lines), places=3)
+
+    def test_perpendiculars_coming_back_onto_the_paper(self):
+        # In random 0, some perpendiculars leave the paper, bounce off the
+        # skeleton outside it and come back, so some of their parts on the
+        # paper start and end on its edge.
+        perpendiculars = compute_creases(SCENES["random 0"], FOLD_AND_CUT,
+                                         WIDTH, HEIGHT).perpendiculars
+
+        def on_edge(p):
+            return min(p[0], p[1], WIDTH - p[0], HEIGHT - p[1]) < 1e-6
+
+        self.assertTrue(any(on_edge(p[0]) and on_edge(p[-1])
+                            for p, _ in perpendiculars))
 
     def test_checks_notice_a_missing_perpendicular(self):
         polygons = SCENES["square"]

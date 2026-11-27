@@ -12,10 +12,10 @@ crease pattern folds flat, possibly leaving some perpendiculars unfolded
 perpendiculars, and are only handled when they are "normal" (Theorem
 17.1.7).
 
-Here the perpendiculars stop at the edge of the paper, and so do the
-corridors: a wall reaching the edge of the paper counts as extending to
-infinity. Such a wall might come back outside the paper, though, so a
-corridor that looks linear on the paper could be circular in the plane.
+The corridors are found in a box standing in for the plane, as the
+perpendiculars are traced in it (see fold_and_cut.py): beyond it they go
+straight off to infinity, so a wall reaching the edge of the box extends to
+infinity. A corridor can cross the paper several times, or not at all.
 """
 
 from typing import NamedTuple
@@ -25,7 +25,7 @@ from shapely import LineString, box, get_parts
 from geometry import signed_area
 from plane_graph import GRID, PlaneGraph
 
-WALL, PAPER = "wall", "paper"
+WALL, BORDER = "wall", "border"
 
 # The book's names for the shapes, by the numbers of open and closed walls.
 # With no walls at all, a corridor is the whole plane.
@@ -36,7 +36,7 @@ SHAPES = {(1, 0): "half-plane", (2, 0): "strip",
 class Wall(NamedTuple):
     points: list  # along the wall; a closed wall ends where it starts
     closed: bool  # whether it cycles back to meet itself
-    # The connected component of perpendiculars on the paper it is part of,
+    # The connected component of perpendiculars it is part of,
     # numbered from 0.
     component: int
 
@@ -63,30 +63,31 @@ class Corridor(NamedTuple):
         return sum(signed_area(ring) for ring in self.rings)
 
 
-def find_corridors(perpendiculars, width, height):
-    """The corridors that the perpendiculars, as polylines, cut the paper into.
+def find_corridors(perpendiculars, bounds):
+    """The corridors that the perpendiculars, as polylines, cut a box into.
 
-    The paper is the width x height rectangle at the origin.
+    The box is bounds, (x0, y0, x1, y1), and its edge counts as infinity.
     """
-    paper = box(0, 0, width, height)
+    x0, y0, x1, y1 = bounds
+    area = box(x0, y0, x1, y1)
     segments, labels = [], []
     for polyline in perpendiculars:
-        for part in get_parts(LineString(polyline).intersection(paper)):
+        for part in get_parts(LineString(polyline).intersection(area)):
             if part.geom_type == "LineString":
                 coords = list(part.coords)
                 segments += zip(coords, coords[1:])
                 labels += [WALL] * (len(coords) - 1)
-    corners = [(0, 0), (width, 0), (width, height), (0, height)]
+    corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
     segments += [(corners[i - 1], corners[i]) for i in range(4)]
-    labels += [PAPER] * 4
+    labels += [BORDER] * 4
     graph = PlaneGraph(segments, labels)
 
     def is_wall(h):
         return graph.labels[h >> 1] == {WALL}
 
-    def on_paper_edge(v):
+    def on_border(v):
         x, y = graph.vertices[v]
-        return min(x, y, width - x, height - y) < 2 * GRID
+        return min(x - x0, y - y0, x1 - x, y1 - y) < 2 * GRID
 
     # The connected components of the perpendiculars.
     parent = list(range(len(graph.vertices)))
@@ -109,17 +110,17 @@ def find_corridors(perpendiculars, width, height):
         """The walls along a boundary cycle.
 
         A wall is a run of perpendicular edges. It ends where it reaches the
-        edge of the paper, and if it never does, it goes all the way around.
+        edge of the box, and if it never does, it goes all the way around.
         """
         breaks = [k for k, h in enumerate(cycle)
-                  if not is_wall(h) or on_paper_edge(graph.origin(h))]
+                  if not is_wall(h) or on_border(graph.origin(h))]
         if not breaks:
             points = graph.points(cycle)
             return [Wall(points + points[:1], True, component(cycle[0]))]
         cycle = cycle[breaks[0]:] + cycle[:breaks[0]]
         walls, run = [], []
         for h in cycle + [None]:
-            if h is None or not is_wall(h) or on_paper_edge(graph.origin(h)):
+            if h is None or not is_wall(h) or on_border(graph.origin(h)):
                 if run:
                     end = graph.vertices[graph.head(run[-1])]
                     walls.append(Wall(graph.points(run) + [end], False,
@@ -129,7 +130,7 @@ def find_corridors(perpendiculars, width, height):
                 run.append(h)
         return walls
 
-    # The bounded faces are the corridors; the unbounded one is off the paper.
+    # The bounded faces are the corridors; the unbounded one is off the box.
     corridors = []
     for f, face in enumerate(graph.faces[1:], start=1):
         cycles = [face.outer] + face.holes

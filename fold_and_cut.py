@@ -6,9 +6,15 @@ the straight skeleton of the cut lines (inside and outside) plus
 perpendiculars. From every skeleton node, a perpendicular runs towards the
 cut edge of each skeleton face around the node. It passes straight through
 cut edges and is mirrored in every skeleton edge it meets, which keeps it
-perpendicular to the cut edge of the face it is in. It ends when it leaves
-the paper or runs into another skeleton node. A perpendicular can also keep
-bouncing around forever, and then the method fails.
+perpendicular to the cut edge of the face it is in. It ends when it goes off
+to infinity or runs into another skeleton node. A perpendicular can also
+keep bouncing around forever, and then the method fails.
+
+The perpendiculars are traced in the plane, not just on the paper: from
+every skeleton node in a box standing in for the plane
+(geometry.plane_bounds), until they leave it. Beyond the box, they go
+straight off to infinity. Some leave the paper and come back onto it, and
+the corridors (corridors.py) need them all.
 
 The method also gives a default mountain/valley assignment for the skeleton
 creases (skeleton_folds); see mountain_valley.py for the rest.
@@ -17,17 +23,17 @@ creases (skeleton_folds); see mountain_valley.py for the rest.
 import math
 
 import numpy as np
-from shapely import LineString, Polygon, polygonize
+from shapely import LineString, Polygon, box, get_parts, polygonize
 from shapely.geometry.polygon import orient
 
 MAX_BOUNCES = 300
 EPS = 1e-6
 
-CUT, SKELETON, PAPER = 0, 1, 2
+CUT, SKELETON, BORDER = 0, 1, 2
 
 
-def perpendiculars(regions, cut_edges, width, height):
-    """Trace the perpendicular creases on a width x height sheet of paper.
+def perpendiculars(regions, cut_edges, bounds):
+    """Trace the perpendicular creases in the box bounds, (x0, y0, x1, y1).
 
     `regions` holds an (arcs, contours, inside) triple for each region the
     skeleton was computed for: its skeleton arcs, its outer boundary and
@@ -36,16 +42,17 @@ def perpendiculars(regions, cut_edges, width, height):
     Returns (finished, unfinished) lists of polylines: perpendiculars that end
     properly, and ones still bouncing around after MAX_BOUNCES.
     """
-    corners = [(0, 0), (width, 0), (width, height), (0, height)]
+    x0, y0, x1, y1 = bounds
+    corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
     segments = ([(a, b, SKELETON) for arcs, _, _ in regions for a, b in arcs]
                 + [(a, b, CUT) for a, b in cut_edges]
-                + [(corners[i - 1], corners[i], PAPER) for i in range(4)])
+                + [(corners[i - 1], corners[i], BORDER) for i in range(4)])
     seg = np.array([(*a, *b) for a, b, _ in segments], dtype=float)
     kinds = np.array([kind for _, _, kind in segments])
     bisectors = vertex_bisectors(cut_edges)
 
     finished, unfinished = [], []
-    for start, direction in node_perpendiculars(regions, width, height):
+    for start, direction in node_perpendiculars(regions, bounds):
         path, done = trace(start, direction, seg, kinds, bisectors)
         if not done:
             unfinished.append(path)
@@ -81,8 +88,19 @@ def vertex_bisectors(cut_edges):
     return bisectors
 
 
-def node_perpendiculars(regions, width, height):
-    """Yield (node, direction) for each perpendicular leaving a node on the paper.
+def on_paper(polylines, width, height):
+    """The parts of the polylines on the width x height paper at the origin."""
+    paper = box(0, 0, width, height)
+    parts = []
+    for polyline in polylines:
+        for part in get_parts(LineString(polyline).intersection(paper)):
+            if part.geom_type == "LineString" and part.length > EPS:
+                parts.append([(float(x), float(y)) for x, y in part.coords])
+    return parts
+
+
+def node_perpendiculars(regions, bounds):
+    """Yield (node, direction) for each perpendicular leaving a node in bounds.
 
     Perpendiculars that would leave their face right away are skipped: they
     come in pairs around a skeleton edge, and leaving both out keeps the
@@ -92,7 +110,8 @@ def node_perpendiculars(regions, width, height):
         for ring, edge in skeleton_faces(arcs, contours):
             n = len(ring)
             for j, v in enumerate(ring):
-                if v in edge or not (0 < v[0] < width and 0 < v[1] < height):
+                if v in edge or not (bounds[0] < v[0] < bounds[2]
+                                     and bounds[1] < v[1] < bounds[3]):
                     continue
                 direction = towards_line(v, edge)
                 if direction and inside_corner(direction, v, ring[(j + 1) % n],
@@ -205,7 +224,7 @@ def trace(start, direction, seg, kinds, bisectors):
         q = q + s[i] * d
         points.append(tuple(q))
 
-        if kinds[i] == PAPER:
+        if kinds[i] == BORDER:
             return points, True
         if any(j == i and np.hypot(*(q - p)) < EPS and np.dot(d, e) > 1 - EPS
                for j, p, e in visited):
