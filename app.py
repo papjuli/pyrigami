@@ -21,17 +21,22 @@ inside of holes), or of both; the crease pattern without its folds; and its
 corridors, the regions the perpendiculars cut the plane into, on which the
 book builds its proof that the creases fold flat (see corridors.py).
 
+The save button saves the drawing on the whole canvas, the sheet of paper,
+as a PDF, PNG or SVG file to print (see canvas_export.py).
+
 Dependencies:
     pip install -r requirements.txt
 """
 
 import math
+import os
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import filedialog, messagebox, ttk
 from typing import NamedTuple
 
 from shapely import Polygon, box
 
+import canvas_export
 import fold_and_cut
 import mountain_valley
 from corridors import find_corridors
@@ -65,6 +70,9 @@ SQUARE_GRID = "square"
 TRIANGLE_GRID = "triangle"
 NO_GRID = "none"
 
+# The file types to save the drawing as, by their names in the save dialog.
+SAVE_TYPES = {"PDF": ".pdf", "PNG image": ".png", "SVG image": ".svg"}
+
 
 class PolygonApp:
     def __init__(self, root):
@@ -97,6 +105,11 @@ class PolygonApp:
                    command=self.undo).pack(side=tk.LEFT, padx=4, pady=4)
         ttk.Button(toolbar, text="Clear",
                    command=self.clear).pack(side=tk.LEFT, padx=4, pady=4)
+        ttk.Button(toolbar, text="Save as PDF/image…",
+                   command=self.save).pack(side=tk.LEFT, padx=4, pady=4)
+        root.bind("<Control-s>", self.save)
+        # The save dialog starts with the file type saved last.
+        self.save_type = tk.StringVar(root, value=next(iter(SAVE_TYPES)))
 
         self.status = ttk.Label(
             root,
@@ -256,6 +269,25 @@ class PolygonApp:
         self.set_status("Cleared.")
         self.redraw()
 
+    def save(self, _event=None):
+        """Save the drawing as a PDF, PNG or SVG file, to print."""
+        path = filedialog.asksaveasfilename(
+            parent=self.root, title="Save as PDF or image",
+            initialfile="fold-and-cut",
+            filetypes=[(name, "*" + ext) for name, ext in SAVE_TYPES.items()],
+            typevariable=self.save_type)
+        if not path:
+            return
+        # Some dialogs don't add the extension of the chosen file type.
+        if not os.path.splitext(path)[1]:
+            path += SAVE_TYPES.get(self.save_type.get(), ".pdf")
+        try:
+            canvas_export.save(self.canvas, path, skip_tags=("hover",))
+        except (OSError, ValueError) as e:
+            messagebox.showerror("Could not save", str(e))
+            return
+        self.set_status(f"Saved {path}")
+
     def set_status(self, text):
         self.status.configure(text=text)
 
@@ -308,7 +340,9 @@ class PolygonApp:
         if self.points and self.hover:
             x1, y1 = self.points[-1]
             x2, y2 = self.hover
-            self.canvas.create_line(x1, y1, x2, y2, fill="#888", dash=(3, 3))
+            # Tagged to leave it out of saved files: it follows the mouse.
+            self.canvas.create_line(x1, y1, x2, y2, fill="#888", dash=(3, 3),
+                                    tags="hover")
 
     def draw_points(self):
         r = POINT_RADIUS
