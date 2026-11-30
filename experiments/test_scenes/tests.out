@@ -1,0 +1,51 @@
+test_hover_is_left_out_only_when_asked (test_canvas_export.CanvasTest.test_hover_is_left_out_only_when_asked) ... ok
+test_save_by_extension (test_canvas_export.CanvasTest.test_save_by_extension) ... ok
+test_shapes (test_canvas_export.CanvasTest.test_shapes) ... ok
+test_dashes_continue_round_corners (test_canvas_export.DashesTest.test_dashes_continue_round_corners) ... ok
+test_odd_pattern_alternates (test_canvas_export.DashesTest.test_odd_pattern_alternates) ... ok
+test_solid_line_is_one_dash (test_canvas_export.DashesTest.test_solid_line_is_one_dash) ... ok
+test_trims_zeros (test_canvas_export.NumTest.test_trims_zeros) ... ok
+test_content_draws_the_shapes (test_canvas_export.PdfTest.test_content_draws_the_shapes) ... ok
+test_cross_reference_table_points_at_objects (test_canvas_export.PdfTest.test_cross_reference_table_points_at_objects) ... ok
+test_page_is_canvas_size_in_points (test_canvas_export.PdfTest.test_page_is_canvas_size_in_points) ... ok
+test_colors (test_canvas_export.PngTest.test_colors) ... ok
+test_size_and_resolution (test_canvas_export.PngTest.test_size_and_resolution) ... ok
+test_elements (test_canvas_export.SvgTest.test_elements) ... ok
+test_closed_walls (test_corridors.CorridorTest.test_closed_walls) ... ok
+test_no_perpendiculars (test_corridors.CorridorTest.test_no_perpendiculars) ... ok
+test_scenes (test_corridors.CorridorTest.test_scenes) ... ok
+test_strip (test_corridors.CorridorTest.test_strip) ... ok
+test_walls_through_a_node (test_corridors.CorridorTest.test_walls_through_a_node) ... ok
+test_book_folding (test_fold_and_cut.FoldAndCutTest.test_book_folding) ... ok
+test_check_notices_a_wrong_fold (test_fold_and_cut.FoldAndCutTest.test_check_notices_a_wrong_fold) ... ok
+test_checks_notice_a_missing_perpendicular (test_fold_and_cut.FoldAndCutTest.test_checks_notice_a_missing_perpendicular) ... ok
+test_folding_every_crease (test_fold_and_cut.FoldAndCutTest.test_folding_every_crease) ... ok
+test_mountain_valley_folds (test_fold_and_cut.FoldAndCutTest.test_mountain_valley_folds) ... ok
+test_perpendiculars_coming_back_onto_the_paper (test_fold_and_cut.FoldAndCutTest.test_perpendiculars_coming_back_onto_the_paper) ... ok
+test_perpendiculars_do_not_overlap (test_fold_and_cut.FoldAndCutTest.test_perpendiculars_do_not_overlap) ... ok
+test_random_5_leaves_perpendiculars_unfolded (test_fold_and_cut.FoldAndCutTest.test_random_5_leaves_perpendiculars_unfolded) ... ok
+test_scenes_fold_and_cut (test_fold_and_cut.FoldAndCutTest.test_scenes_fold_and_cut) ... ok
+test_square_skeleton_is_mountain_folds (test_fold_and_cut.FoldAndCutTest.test_square_skeleton_is_mountain_folds) ... ok
+test_no_grid (test_grid.OtherGridsTest.test_no_grid) ... ok
+test_square_grid (test_grid.OtherGridsTest.test_square_grid) ... ok
+test_points_in_line_are_exactly_in_line (test_grid.TriangleGridTest.test_points_in_line_are_exactly_in_line) ... ok
+test_snaps_to_nearest_point (test_grid.TriangleGridTest.test_snaps_to_nearest_point) ... ok
+test_triangles_are_equilateral (test_grid.TriangleGridTest.test_triangles_are_equilateral) ... ok
+test_crossing_segments_are_split (test_plane_graph.PlaneGraphTest.test_crossing_segments_are_split) ... ok
+test_dangling_edges (test_plane_graph.PlaneGraphTest.test_dangling_edges) ... ok
+test_hole (test_plane_graph.PlaneGraphTest.test_hole) ... ok
+test_labels (test_plane_graph.PlaneGraphTest.test_labels) ... ok
+test_random_segments (test_plane_graph.PlaneGraphTest.test_random_segments) ... ok
+test_side_by_side (test_plane_graph.PlaneGraphTest.test_side_by_side) ... ok
+test_square (test_plane_graph.PlaneGraphTest.test_square) ... ok
+test_circular_corridors_have_no_tree (test_shadow_tree.ShadowTreeTest.test_circular_corridors_have_no_tree) ... ok
+test_no_perpendiculars (test_shadow_tree.ShadowTreeTest.test_no_perpendiculars) ... ok
+test_node_with_three_perpendiculars (test_shadow_tree.ShadowTreeTest.test_node_with_three_perpendiculars) ... ok
+test_perpendicular_sticking_into_a_corridor (test_shadow_tree.ShadowTreeTest.test_perpendicular_sticking_into_a_corridor) ... ok
+test_scenes (test_shadow_tree.ShadowTreeTest.test_scenes) ... ok
+test_two_lines (test_shadow_tree.ShadowTreeTest.test_two_lines) ... ok
+
+----------------------------------------------------------------------
+Ran 46 tests in 6.693s
+
+OK

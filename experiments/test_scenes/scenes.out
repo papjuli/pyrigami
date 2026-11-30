@@ -1,0 +1,261 @@
+square: 1 polygon, 4 corners, 0 holes
+  skeleton        4 arcs inside, 16 outside
+  perpendiculars  4 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       4 in the plane, 4 on the paper: 4 half-plane; all linear
+  shadow tree     1 vertex, 0 segments, 1 way to hang it
+  book folding    worked, hanging the tree the way tried 1 of 1
+  M/V folds       10 mountain and 6 valley pieces; 0 perpendicular pieces (0 px) unfolded; 0 against the default; check ok
+  every crease    folds flat, 0 skeleton pieces against the default; check ok
+  solver calls    strict ok 0.01s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), with every crease folded.
+  pdf             pdf/square.pdf
+  time            0.0 s
+
+rectangle: 1 polygon, 4 corners, 0 holes
+  skeleton        5 arcs inside, 15 outside
+  perpendiculars  6 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       5 in the plane, 5 on the paper: 4 half-plane, 1 strip; all linear
+  shadow tree     2 vertices, 1 segment, 2 ways to hang it
+  book folding    worked, hanging the tree the way tried 1 of 2
+  M/V folds       11 mountain and 6 valley pieces; 2 perpendicular pieces (650 px) unfolded; 0 against the default; check ok
+  every crease    folds flat, 0 skeleton pieces against the default; check ok
+  solver calls    strict ok 0.01s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), hanging the shadow tree: 2 piece(s) of perpendiculars stay unfolded (grey).
+  pdf             pdf/rectangle.pdf
+  time            0.0 s
+
+L: 1 polygon, 6 corners, 0 holes
+  skeleton        8 arcs inside, 20 outside
+  perpendiculars  8 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       6 in the plane, 6 on the paper: 4 half-plane, 2 strip; all linear
+  shadow tree     3 vertices, 2 segments, 3 ways to hang it
+  book folding    worked, hanging the tree the way tried 1 of 3
+  M/V folds       17 mountain and 11 valley pieces; 4 perpendicular pieces (1560 px) unfolded; 0 against the default; check ok
+  every crease    folds flat, 0 skeleton pieces against the default; check ok
+  solver calls    strict ok 0.01s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), hanging the shadow tree: 4 piece(s) of perpendiculars stay unfolded (grey).
+  pdf             pdf/L.pdf
+  time            0.1 s
+
+hole and parts: 4 polygons, 16 corners, 1 hole
+  skeleton        20 arcs inside, 39 outside
+  perpendiculars  22 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       13 in the plane, 13 on the paper: 9 strip, 4 half-plane; all linear
+  shadow tree     10 vertices, 9 segments, 10 ways to hang it
+  book folding    worked, hanging the tree the way tried 1 of 10
+  M/V folds       63 mountain and 48 valley pieces; 10 perpendicular pieces (3100 px) unfolded; 0 against the default; check ok
+  every crease    folds flat, 0 skeleton pieces against the default; check ok
+  solver calls    strict ok 0.09s
+  app status      Mountain folds (red) and valley folds (blue) for 4 polygon(s), hanging the shadow tree: 10 piece(s) of perpendiculars stay unfolded (grey).
+  pdf             pdf/hole_and_parts.pdf
+  time            0.4 s
+
+irregular: 1 polygon, 6 corners, 0 holes
+  skeleton        9 arcs inside, 20 outside
+  perpendiculars  10 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       7 in the plane, 7 on the paper: 4 half-plane, 3 strip; all linear
+  shadow tree     4 vertices, 3 segments, 4 ways to hang it
+  book folding    worked, hanging the tree the way tried 1 of 4
+  M/V folds       20 mountain and 13 valley pieces; 4 perpendicular pieces (1796 px) unfolded; 0 against the default; check ok
+  every crease    folds flat, 0 skeleton pieces against the default; check ok
+  solver calls    strict ok 0.02s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), hanging the shadow tree: 4 piece(s) of perpendiculars stay unfolded (grey).
+  pdf             pdf/irregular.pdf
+  time            0.1 s
+
+star: 1 polygon, 14 corners, 0 holes
+  skeleton        14 arcs inside, 36 outside
+  perpendiculars  0 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       1 in the plane, 1 on the paper: 1 plane; all linear
+  shadow tree     empty (no perpendiculars)
+  book folding    failed for the only way to hang the tree; folding every crease worked
+  M/V folds       16 mountain and 12 valley pieces; 0 perpendicular pieces (0 px) unfolded; 2 against the default; check ok
+  every crease    folds flat, 2 skeleton pieces against the default; check ok
+  solver calls    strict fail 0.02s, loose ok 0.02s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), with every crease folded; 2 skeleton crease piece(s) fold against the default (dashed).
+  pdf             pdf/star.pdf
+  time            0.2 s
+
+comb: 1 polygon, 24 corners, 0 holes
+  skeleton        40 arcs inside, 52 outside
+  perpendiculars  31 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       16 in the plane, 16 on the paper: 8 strip, 8 half-plane; all linear
+  shadow tree     9 vertices, 8 segments, 9 ways to hang it
+  book folding    worked, hanging the tree the way tried 1 of 9
+  M/V folds       79 mountain and 69 valley pieces; 9 perpendicular pieces (2230 px) unfolded; 0 against the default; check ok
+  every crease    folds flat, 7 skeleton pieces against the default; check ok
+  solver calls    strict ok 0.13s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), hanging the shadow tree: 9 piece(s) of perpendiculars stay unfolded (grey).
+  pdf             pdf/comb.pdf
+  time            0.7 s
+
+hexagon with hole: 2 polygons, 12 corners, 1 hole
+  skeleton        18 arcs inside, 26 outside
+  perpendiculars  18 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       12 in the plane, 12 on the paper: 6 strip, 6 half-plane; all linear
+  shadow tree     7 vertices, 6 segments, 7 ways to hang it
+  book folding    worked, hanging the tree the way tried 1 of 7
+  M/V folds       36 mountain and 24 valley pieces; 12 perpendicular pieces (3547 px) unfolded; 0 against the default; check ok
+  every crease    folds flat, 0 skeleton pieces against the default; check ok
+  solver calls    strict ok 0.05s
+  app status      Mountain folds (red) and valley folds (blue) for 2 polygon(s), hanging the shadow tree: 12 piece(s) of perpendiculars stay unfolded (grey).
+  pdf             pdf/hexagon_with_hole.pdf
+  time            0.2 s
+
+star of David: 1 polygon, 12 corners, 0 holes
+  skeleton        16 arcs inside, 32 outside
+  perpendiculars  2 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       2 in the plane, 2 on the paper: 2 punctured plane; 2 circular
+  shadow tree     none (circular corridors)
+  book folding    no shadow tree to hang; folding every crease worked
+  M/V folds       19 mountain and 15 valley pieces; 0 perpendicular pieces (0 px) unfolded; 3 against the default; check ok
+  every crease    folds flat, 3 skeleton pieces against the default; check ok
+  solver calls    loose ok 0.02s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), with every crease folded; 3 skeleton crease piece(s) fold against the default (dashed).
+  pdf             pdf/star_of_David.pdf
+  time            0.1 s
+
+triangle grid in line: 1 polygon, 6 corners, 0 holes
+  skeleton        9 arcs inside, 20 outside
+  perpendiculars  8 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       5 in the plane, 5 on the paper: 3 strip, 2 half-plane; all linear
+  shadow tree     4 vertices, 3 segments, 4 ways to hang it
+  book folding    failed for all 4 ways to hang the tree; folding every crease worked
+  M/V folds       18 mountain and 13 valley pieces; 0 perpendicular pieces (0 px) unfolded; 5 against the default; check ok
+  every crease    folds flat, 5 skeleton pieces against the default; check ok
+  solver calls    strict fail 0.02s, strict fail 0.02s, strict fail 0.01s, strict fail 0.01s, loose ok 0.02s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), with every crease folded; 5 skeleton crease piece(s) fold against the default (dashed).
+  pdf             pdf/triangle_grid_in_line.pdf
+  time            0.1 s
+
+random 0: 1 polygon, 11 corners, 0 holes
+  skeleton        19 arcs inside, 30 outside
+  perpendiculars  26 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       13 in the plane, 13 on the paper: 9 strip, 4 half-plane; all linear
+  shadow tree     10 vertices, 9 segments, 10 ways to hang it
+  book folding    worked, hanging the tree the way tried 1 of 10
+  M/V folds       51 mountain and 37 valley pieces; 12 perpendicular pieces (5139 px) unfolded; 0 against the default; check ok
+  every crease    folds flat, 0 skeleton pieces against the default; check ok
+  solver calls    strict ok 0.07s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), hanging the shadow tree: 12 piece(s) of perpendiculars stay unfolded (grey).
+  pdf             pdf/random_0.pdf
+  time            0.4 s
+
+random 1: 1 polygon, 7 corners, 0 holes
+  skeleton        11 arcs inside, 22 outside
+  perpendiculars  11 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       7 in the plane, 7 on the paper: 4 strip, 3 half-plane; all linear
+  shadow tree     5 vertices, 4 segments, 5 ways to hang it
+  book folding    worked, hanging the tree the way tried 1 of 5
+  M/V folds       23 mountain and 15 valley pieces; 4 perpendicular pieces (1516 px) unfolded; 0 against the default; check ok
+  every crease    folds flat, 0 skeleton pieces against the default; check ok
+  solver calls    strict ok 0.02s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), hanging the shadow tree: 4 piece(s) of perpendiculars stay unfolded (grey).
+  pdf             pdf/random_1.pdf
+  time            0.1 s
+
+random 2: 1 polygon, 5 corners, 0 holes
+  skeleton        7 arcs inside, 18 outside
+  perpendiculars  9 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       7 in the plane, 7 on the paper: 5 half-plane, 2 strip; all linear
+  shadow tree     3 vertices, 2 segments, 3 ways to hang it
+  book folding    worked, hanging the tree the way tried 1 of 3
+  M/V folds       14 mountain and 8 valley pieces; 4 perpendicular pieces (1467 px) unfolded; 0 against the default; check ok
+  every crease    folds flat, 0 skeleton pieces against the default; check ok
+  solver calls    strict ok 0.01s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), hanging the shadow tree: 4 piece(s) of perpendiculars stay unfolded (grey).
+  pdf             pdf/random_2.pdf
+  time            0.1 s
+
+random 3: 1 polygon, 8 corners, 0 holes
+  skeleton        13 arcs inside, 24 outside
+  perpendiculars  15 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       7 in the plane, 7 on the paper: 5 strip, 2 half-plane; all linear
+  shadow tree     6 vertices, 5 segments, 6 ways to hang it
+  book folding    worked, hanging the tree the way tried 1 of 6
+  M/V folds       37 mountain and 25 valley pieces; 4 perpendicular pieces (2362 px) unfolded; 0 against the default; check ok
+  every crease    folds flat, 0 skeleton pieces against the default; check ok
+  solver calls    strict ok 0.04s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), hanging the shadow tree: 4 piece(s) of perpendiculars stay unfolded (grey).
+  pdf             pdf/random_3.pdf
+  time            0.2 s
+
+random 4: 1 polygon, 8 corners, 0 holes
+  skeleton        13 arcs inside, 24 outside
+  perpendiculars  19 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       7 in the plane, 7 on the paper: 6 strip, 1 half-plane; all linear
+  shadow tree     7 vertices, 6 segments, 7 ways to hang it
+  book folding    worked, hanging the tree the way tried 1 of 7
+  M/V folds       48 mountain and 36 valley pieces; 7 perpendicular pieces (3458 px) unfolded; 0 against the default; check ok
+  every crease    folds flat, 0 skeleton pieces against the default; check ok
+  solver calls    strict ok 0.07s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), hanging the shadow tree: 7 piece(s) of perpendiculars stay unfolded (grey).
+  pdf             pdf/random_4.pdf
+  time            0.3 s
+
+random 5: 1 polygon, 9 corners, 0 holes
+  skeleton        15 arcs inside, 26 outside
+  perpendiculars  19 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       11 in the plane, 11 on the paper: 9 strip, 2 half-plane; all linear
+  shadow tree     10 vertices, 9 segments, 10 ways to hang it
+  book folding    worked, hanging the tree the way tried 1 of 10
+  M/V folds       61 mountain and 49 valley pieces; 8 perpendicular pieces (5499 px) unfolded; 0 against the default; check ok
+  every crease    no valid mountain/valley assignment
+  solver calls    strict ok 0.13s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), hanging the shadow tree: 8 piece(s) of perpendiculars stay unfolded (grey).
+  pdf             pdf/random_5.pdf
+  time            0.7 s
+
+random 6: 1 polygon, 6 corners, 0 holes
+  skeleton        9 arcs inside, 20 outside
+  perpendiculars  10 pieces on the paper, all finish
+  crease check    fold and cut ok, Kawasaki ok
+  corridors       7 in the plane, 7 on the paper: 4 half-plane, 3 strip; all linear
+  shadow tree     4 vertices, 3 segments, 4 ways to hang it
+  book folding    worked, hanging the tree the way tried 1 of 4
+  M/V folds       20 mountain and 13 valley pieces; 4 perpendicular pieces (1631 px) unfolded; 0 against the default; check ok
+  every crease    folds flat, 0 skeleton pieces against the default; check ok
+  solver calls    strict ok 0.02s
+  app status      Mountain folds (red) and valley folds (blue) for 1 polygon(s), hanging the shadow tree: 4 piece(s) of perpendiculars stay unfolded (grey).
+  pdf             pdf/random_6.pdf
+  time            0.1 s
+
+Summary
+scene                  perps  corridors    tree M/V found by  unfolded against every crease
+-------------------------------------------------------------------------------------------
+square                     4       4+0c    1v/1 book                 0       0 flat, 0 ag. 
+rectangle                  6       5+0c    2v/2 book                 2       0 flat, 0 ag. 
+L                          8       6+0c    3v/3 book                 4       0 flat, 0 ag. 
+hole and parts            22      13+0c  10v/10 book                10       0 flat, 0 ag. 
+irregular                 10       7+0c    4v/4 book                 4       0 flat, 0 ag. 
+star                       0       1+0c    0v/1 every crease         0       2 flat, 2 ag. 
+comb                      31      16+0c    9v/9 book                 9       0 flat, 7 ag. 
+hexagon with hole         18      12+0c    7v/7 book                12       0 flat, 0 ag. 
+star of David              2       0+2c    none every crease         0       3 flat, 3 ag. 
+triangle grid in line      8       5+0c    4v/4 every crease         0       5 flat, 5 ag. 
+random 0                  26      13+0c  10v/10 book                12       0 flat, 0 ag. 
+random 1                  11       7+0c    5v/5 book                 4       0 flat, 0 ag. 
+random 2                   9       7+0c    3v/3 book                 4       0 flat, 0 ag. 
+random 3                  15       7+0c    6v/6 book                 4       0 flat, 0 ag. 
+random 4                  19       7+0c    7v/7 book                 7       0 flat, 0 ag. 
+random 5                  19      11+0c  10v/10 book                 8       0 none        
+random 6                  10       7+0c    4v/4 book                 4       0 flat, 0 ag. 
+
+Every scene matches what the tests expect.
+Total time 3.9 s
