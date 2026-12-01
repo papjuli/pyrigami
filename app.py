@@ -21,6 +21,13 @@ inside of holes), or of both; the crease pattern without its folds; and its
 corridors, the regions the perpendiculars cut the plane into, on which the
 book builds its proof that the creases fold flat (see corridors.py).
 
+Dragging a closed polygon's vertex moves it. Pressing on one of its edges
+adds a vertex there, at the nearest grid point, which drags the same way.
+Right-clicking a polygon, on its edge or inside it, opens a menu to remove
+it. At a vertex, the menu can remove just that vertex instead, while the
+polygon keeps at least three. The same works at the points of the polygon
+being drawn.
+
 The save button saves the drawing on the whole canvas, the sheet of paper,
 as a PDF, PNG or SVG file to print (see canvas_export.py).
 
@@ -41,7 +48,8 @@ import fold_and_cut
 import mountain_valley
 from corridors import find_corridors
 from geometry import (find_polygon_problem, group_holes, nesting_depths,
-                      outside_frame, plane_bounds, signed_area, skeleton_arcs)
+                      outside_frame, plane_bounds, point_in_polygon,
+                      signed_area, skeleton_arcs)
 from shadow_tree import hangings, split_perpendiculars
 
 GRID_SIZE = 20  # spacing of the grid points, on both grids
@@ -52,6 +60,8 @@ GRID_SIZE = 20  # spacing of the grid points, on both grids
 TRIANGLE_ROW_HEIGHT = round(GRID_SIZE * math.sqrt(3) / 2 * 2**36) / 2**36
 CLOSE_RADIUS = 12
 POINT_RADIUS = 4
+GRAB_RADIUS = POINT_RADIUS + 4  # how near a vertex a press grabs it
+EDGE_RADIUS = 5  # how near an edge a press adds a vertex to it
 FILL_COLOR = "#e3ecf9"
 
 INSIDE = "inside skeleton"
@@ -113,7 +123,8 @@ class PolygonApp:
 
         self.status = ttk.Label(
             root,
-            text="Click to add points. Click near the first point (red) to close.",
+            text="Click to add points. Click near the first point (red) to "
+                 "close. Right-click a point to remove it or the polygon.",
         )
         self.status.pack(side=tk.BOTTOM, fill=tk.X, padx=4, pady=2)
 
@@ -123,6 +134,10 @@ class PolygonApp:
         self.canvas.bind("<ButtonPress-1>", self.on_press)
         self.canvas.bind("<B1-Motion>", self.on_drag)
         self.canvas.bind("<ButtonRelease-1>", self.on_release)
+        # Tk numbers the right mouse button 2 on macOS and 3 elsewhere.
+        right = 2 if root.tk.call("tk", "windowingsystem") == "aqua" else 3
+        self.canvas.bind(f"<ButtonPress-{right}>", self.on_right_press)
+        self.menu = tk.Menu(self.canvas, tearoff=0)  # the right-click menu
         self.canvas.bind("<Motion>", self.on_motion)
         self.canvas.bind("<Leave>", self.on_leave)
         self.canvas.bind("<Configure>", self.on_resize)
@@ -139,6 +154,8 @@ class PolygonApp:
         self.hover = None
         self.drag_target = None
         self.drag_moved = False
+        # The (poly_idx, i) edge pressed on, until its new vertex is added.
+        self.new_vertex_edge: tuple[int, int] | None = None
 
     # --- input handling ---------------------------------------------------
 
@@ -147,18 +164,32 @@ class PolygonApp:
 
     def find_vertex(self, x, y):
         """Return (poly_idx, vert_idx) of a closed-polygon vertex near (x, y), or None."""
-        r2 = (POINT_RADIUS + 4) ** 2
+        r2 = GRAB_RADIUS ** 2
         for pi, poly in enumerate(self.polygons):
             for vi, (px, py) in enumerate(poly):
                 if (x - px) ** 2 + (y - py) ** 2 <= r2:
                     return (pi, vi)
         return None
 
+    def find_point(self, x, y):
+        """Return the index of a point being drawn near (x, y), or None."""
+        r2 = GRAB_RADIUS ** 2
+        return next((i for i, (px, py) in enumerate(self.points)
+                     if (x - px) ** 2 + (y - py) ** 2 <= r2), None)
+
     def on_press(self, event):
         target = self.find_vertex(event.x, event.y)
         if target is not None:
             self.drag_target = target
             self.drag_moved = False
+            return
+
+        edge = nearest_edge(self.polygons, event.x, event.y, EDGE_RADIUS)
+        if edge is not None:
+            self.drag_target = None
+            self.drag_moved = False
+            self.new_vertex_edge = edge
+            self.add_vertex(edge, self.snap(event.x, event.y))
             return
 
         x, y = self.snap(event.x, event.y)
@@ -171,7 +202,9 @@ class PolygonApp:
                 self.hover = None
                 self.set_status(
                     f"Closed polygon #{len(self.polygons)}. "
-                    "Click to start another, or drag a vertex to reshape."
+                    "Click to start another. Drag a vertex to move it, "
+                    "press on an edge to add one, or right-click to remove "
+                    "a vertex or polygon."
                 )
                 # The new polygon may be a hole that changes an existing
                 # skeleton, so keep a displayed skeleton up to date.
@@ -190,10 +223,30 @@ class PolygonApp:
         )
         self.redraw()
 
+    def add_vertex(self, edge, pos):
+        """Add a vertex at pos to the (poly_idx, i) edge, and start dragging it.
+
+        While pos is one of the edge's ends, this waits for the drag to move
+        it off, not to repeat that vertex.
+        """
+        pi, i = edge
+        poly = self.polygons[pi]
+        if pos in (poly[i], poly[(i + 1) % len(poly)]):
+            return
+        poly.insert(i + 1, pos)
+        self.new_vertex_edge = None
+        self.drag_target = (pi, i + 1)
+        self.drag_moved = True
+        self.set_status(f"Added a vertex to polygon #{pi + 1}.")
+        self.redraw()
+
     def on_drag(self, event):
+        new_pos = self.snap(event.x, event.y)
+        if self.new_vertex_edge is not None:
+            self.add_vertex(self.new_vertex_edge, new_pos)
+            return
         if self.drag_target is None:
             return
-        new_pos = self.snap(event.x, event.y)
         pi, vi = self.drag_target
         if self.polygons[pi][vi] == new_pos:
             return
@@ -202,15 +255,103 @@ class PolygonApp:
         self.redraw()
 
     def on_release(self, _event):
+        self.new_vertex_edge = None
         if self.drag_target is None:
             return
         self.drag_target = None
         if self.drag_moved and self.show_skeleton:
             self.compute_skeleton(silent=True)
 
+    def on_right_press(self, event):
+        """Show the menu to remove the vertex or polygon right-clicked."""
+        if self.fill_menu(event.x, event.y):
+            self.menu.tk_popup(event.x_root, event.y_root)
+
+    def fill_menu(self, x, y):
+        """Fill the right-click menu for (x, y), and return whether it has
+        anything in it.
+
+        At a vertex, it offers to remove the vertex or its polygon, and
+        elsewhere on a polygon, to remove the polygon. The polygon being
+        drawn offers the same at its points.
+        """
+        self.menu.delete(0, tk.END)
+        if self.drag_target is not None or self.new_vertex_edge is not None:
+            return False  # not to pull the vertex being dragged from under it
+        target = self.find_vertex(x, y)
+        if target is not None:
+            pi, vi = target
+            removable = len(self.polygons[pi]) > 3
+            self.menu.add_command(
+                label="Remove vertex",
+                command=lambda: self.remove_vertex(pi, vi),
+                state=tk.NORMAL if removable else tk.DISABLED)
+            self.menu.add_command(label=f"Remove polygon #{pi + 1}",
+                                  command=lambda: self.remove_polygon(pi))
+            if not removable:
+                self.set_status(f"Polygon #{pi + 1} has only three vertices, "
+                                "so it can't lose one.")
+            return True
+        i = self.find_point(x, y)
+        if i is not None:
+            self.menu.add_command(label="Remove point",
+                                  command=lambda: self.remove_point(i))
+            self.menu.add_command(label="Remove unfinished polygon",
+                                  command=self.remove_points)
+            return True
+        pi = polygon_at(self.polygons, x, y)
+        if pi is not None:
+            self.menu.add_command(label=f"Remove polygon #{pi + 1}",
+                                  command=lambda: self.remove_polygon(pi))
+            return True
+        return False
+
+    def remove_vertex(self, pi, vi):
+        del self.polygons[pi][vi]
+        self.set_status(f"Removed a vertex from polygon #{pi + 1}.")
+        self.polygons_changed()
+
+    def remove_polygon(self, pi):
+        del self.polygons[pi]
+        self.set_status(f"Removed polygon #{pi + 1}.")
+        self.polygons_changed()
+
+    def remove_point(self, i):
+        """Remove a point of the polygon being drawn."""
+        del self.points[i]
+        if not self.points:
+            self.hover = None
+        self.set_status(
+            f"Removed a point: {len(self.points)} point(s) in current "
+            "polygon.")
+        self.redraw()
+
+    def remove_points(self):
+        """Remove the polygon being drawn."""
+        self.points = []
+        self.hover = None
+        self.set_status("Removed the unfinished polygon.")
+        self.redraw()
+
+    def polygons_changed(self):
+        """Redraw after removing from the closed polygons, keeping a shown
+        skeleton up to date, or taking it away with the last polygon."""
+        if not self.polygons:
+            self.clear_creases()
+        if self.show_skeleton:
+            self.compute_skeleton(silent=True)
+        else:
+            self.redraw()
+
     def on_motion(self, event):
-        target = self.find_vertex(event.x, event.y)
-        self.canvas.configure(cursor="hand2" if target is not None else "")
+        if self.find_vertex(event.x, event.y) is not None:
+            cursor = "hand2"
+        elif nearest_edge(self.polygons, event.x, event.y,
+                          EDGE_RADIUS) is not None:
+            cursor = "plus"
+        else:
+            cursor = ""
+        self.canvas.configure(cursor=cursor)
 
         if not self.points:
             if self.hover is not None:
@@ -244,13 +385,7 @@ class PolygonApp:
             self.points.pop()
         elif self.polygons:
             self.points = self.polygons.pop()
-            self.skeleton_edges = []
-            self.perpendiculars = []
-            self.folds = []
-            self.corridors = []
-            self.unfolded = []
-            self.against_default = set()
-            self.show_skeleton = False
+            self.clear_creases()
             self.set_status(
                 f"Reopened last polygon ({len(self.points)} vertices)."
             )
@@ -259,6 +394,12 @@ class PolygonApp:
     def clear(self):
         self.polygons = []
         self.points = []
+        self.clear_creases()
+        self.set_status("Cleared.")
+        self.redraw()
+
+    def clear_creases(self):
+        """Stop showing the skeleton or creases, and forget them."""
         self.skeleton_edges = []
         self.perpendiculars = []
         self.folds = []
@@ -266,8 +407,6 @@ class PolygonApp:
         self.unfolded = []
         self.against_default = set()
         self.show_skeleton = False
-        self.set_status("Cleared.")
-        self.redraw()
 
     def save(self, _event=None):
         """Save the drawing as a PDF, PNG or SVG file, to print."""
@@ -487,6 +626,42 @@ def snap_to_grid(x, y, grid):
                             row * TRIANGLE_ROW_HEIGHT))
         return min(nearest, key=lambda p: math.dist(p, (x, y)))
     return (x, y)
+
+
+def nearest_edge(polygons, x, y, radius):
+    """The polygon edge nearest to (x, y), if it's within radius, or None.
+
+    Returns (poly_idx, i) for the edge from vertex i to the next one.
+    """
+    best, best_dist = None, radius
+    for pi, poly in enumerate(polygons):
+        for i, (ax, ay) in enumerate(poly):
+            bx, by = poly[(i + 1) % len(poly)]
+            dx, dy = bx - ax, by - ay
+            length2 = dx * dx + dy * dy
+            # The edge's point nearest to (x, y), as a fraction of the way.
+            t = (0 if length2 == 0 else
+                 max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / length2)))
+            dist = math.dist((x, y), (ax + t * dx, ay + t * dy))
+            if dist <= best_dist:
+                best, best_dist = (pi, i), dist
+    return best
+
+
+def polygon_at(polygons, x, y):
+    """The index of the polygon at (x, y), or None.
+
+    That's the polygon with an edge within EDGE_RADIUS of it, or else the
+    innermost one around it, whose fill shows there: inside a hole, the hole.
+    """
+    edge = nearest_edge(polygons, x, y, EDGE_RADIUS)
+    if edge is not None:
+        return edge[0]
+    # Polygons don't cross, so the ones around a point are nested, and the
+    # innermost is the smallest.
+    return min((i for i, poly in enumerate(polygons)
+                if point_in_polygon((x, y), poly)),
+               key=lambda i: abs(signed_area(polygons[i])), default=None)
 
 
 def grid_lines(grid, width, height):
