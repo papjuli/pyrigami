@@ -26,7 +26,9 @@ adds a vertex there, at the nearest grid point, which drags the same way.
 Right-clicking a polygon, on its edge or inside it, opens a menu to remove
 it. At a vertex, the menu can remove just that vertex instead, while the
 polygon keeps at least three. The same works at the points of the polygon
-being drawn.
+being drawn. Undo, or Ctrl+Z, takes back these changes one at a time, as
+well as adding points, closing polygons and clearing, and Redo, or Ctrl+Y
+or Ctrl+Shift+Z, makes them again.
 
 The save button saves the drawing on the whole canvas, the sheet of paper,
 as a PDF, PNG or SVG file to print (see canvas_export.py).
@@ -111,8 +113,15 @@ class PolygonApp:
 
         ttk.Button(toolbar, text="Compute",
                    command=self.compute_skeleton).pack(side=tk.LEFT, padx=4, pady=4)
-        ttk.Button(toolbar, text="Undo point",
-                   command=self.undo).pack(side=tk.LEFT, padx=4, pady=4)
+        self.undo_button = ttk.Button(toolbar, text="Undo", command=self.undo,
+                                      state=tk.DISABLED)
+        self.undo_button.pack(side=tk.LEFT, padx=4, pady=4)
+        root.bind("<Control-z>", self.undo)
+        self.redo_button = ttk.Button(toolbar, text="Redo", command=self.redo,
+                                      state=tk.DISABLED)
+        self.redo_button.pack(side=tk.LEFT, padx=4, pady=4)
+        root.bind("<Control-y>", self.redo)
+        root.bind("<Control-Z>", self.redo)  # Ctrl+Shift+Z
         ttk.Button(toolbar, text="Clear",
                    command=self.clear).pack(side=tk.LEFT, padx=4, pady=4)
         ttk.Button(toolbar, text="Save as PDF/image…",
@@ -162,6 +171,14 @@ class PolygonApp:
         self.drag_moved = False
         # The (poly_idx, i) edge pressed on, until its new vertex is added.
         self.new_vertex_edge: tuple[int, int] | None = None
+        # The changes to undo, last one last, each a (description, scene)
+        # pair with the scene from before the change (see scene()).
+        self.history = []
+        # The changes undone, to redo, last one undone last, each with the
+        # scene from after the change.
+        self.redo_history = []
+        # The same pair for the drag in progress, to remember when it ends.
+        self.drag_start = None
 
     # --- input handling ---------------------------------------------------
 
@@ -188,12 +205,14 @@ class PolygonApp:
         if target is not None:
             self.drag_target = target
             self.drag_moved = False
+            self.drag_start = ("moving a vertex", self.scene())
             return
 
         edge = nearest_edge(self.polygons, event.x, event.y, EDGE_RADIUS)
         if edge is not None:
             self.drag_target = None
             self.drag_moved = False
+            self.drag_start = ("adding a vertex", self.scene())
             self.new_vertex_edge = edge
             self.add_vertex(edge, self.snap(event.x, event.y))
             return
@@ -203,6 +222,7 @@ class PolygonApp:
         if len(self.points) >= 3:
             x0, y0 = self.points[0]
             if (x - x0) ** 2 + (y - y0) ** 2 <= CLOSE_RADIUS ** 2:
+                self.remember(f"closing polygon #{len(self.polygons) + 1}")
                 self.polygons.append(list(self.points))
                 self.points = []
                 self.hover = None
@@ -223,6 +243,7 @@ class PolygonApp:
         if self.points and (x, y) == self.points[-1]:
             return
 
+        self.remember("adding a point")
         self.points.append((x, y))
         self.set_status(
             f"{len(self.points)} point(s) in current polygon."
@@ -262,9 +283,13 @@ class PolygonApp:
 
     def on_release(self, _event):
         self.new_vertex_edge = None
+        drag_start, self.drag_start = self.drag_start, None
         if self.drag_target is None:
             return
         self.drag_target = None
+        # A drag back to where it started changes nothing to undo.
+        if drag_start is not None and drag_start[1] != self.scene():
+            self.remember(*drag_start)
         if self.drag_moved and self.show_skeleton:
             self.compute_skeleton(silent=True)
 
@@ -313,17 +338,20 @@ class PolygonApp:
         return False
 
     def remove_vertex(self, pi, vi):
+        self.remember("removing a vertex")
         del self.polygons[pi][vi]
         self.set_status(f"Removed a vertex from polygon #{pi + 1}.")
         self.polygons_changed()
 
     def remove_polygon(self, pi):
+        self.remember(f"removing polygon #{pi + 1}")
         del self.polygons[pi]
         self.set_status(f"Removed polygon #{pi + 1}.")
         self.polygons_changed()
 
     def remove_point(self, i):
         """Remove a point of the polygon being drawn."""
+        self.remember("removing a point")
         del self.points[i]
         if not self.points:
             self.hover = None
@@ -334,13 +362,14 @@ class PolygonApp:
 
     def remove_points(self):
         """Remove the polygon being drawn."""
+        self.remember("removing the unfinished polygon")
         self.points = []
         self.hover = None
         self.set_status("Removed the unfinished polygon.")
         self.redraw()
 
     def polygons_changed(self):
-        """Redraw after removing from the closed polygons, keeping a shown
+        """Redraw after a change to the closed polygons, keeping a shown
         skeleton up to date, or taking it away with the last polygon."""
         if not self.polygons:
             self.clear_creases()
@@ -386,18 +415,61 @@ class PolygonApp:
             self.hover = None
             self.redraw()
 
-    def undo(self):
-        if self.points:
-            self.points.pop()
-        elif self.polygons:
-            self.points = self.polygons.pop()
-            self.clear_creases()
-            self.set_status(
-                f"Reopened last polygon ({len(self.points)} vertices)."
-            )
-        self.redraw()
+    def scene(self):
+        """A copy of the polygons and the points being drawn, to undo to."""
+        return [list(poly) for poly in self.polygons], list(self.points)
+
+    def remember(self, description, scene=None):
+        """Remember the scene from before a change, to undo the change.
+
+        That's the scene now, for a change about to happen, or the scene
+        given, for one that's already happened, like a drag.
+        """
+        self.history.append(
+            (description, self.scene() if scene is None else scene))
+        # The changes undone came after a scene this change leaves behind.
+        self.redo_history = []
+        self.update_undo_buttons()
+
+    def undo(self, _event=None):
+        """Undo the last change to the scene."""
+        self.step_back(self.history, self.redo_history, "Undid")
+
+    def redo(self, _event=None):
+        """Redo the last change undone."""
+        self.step_back(self.redo_history, self.history, "Redid")
+
+    def step_back(self, changes, reverse, verb):
+        """Move the last change from one history to the other, reverse,
+        going to its scene.
+
+        Undoing moves it from the undo history to the redo history, and
+        redoing moves it back.
+        """
+        if self.drag_target is not None or self.new_vertex_edge is not None:
+            return  # a key pressed in the middle of a drag
+        if not changes:
+            return
+        description, (polygons, points) = changes.pop()
+        reverse.append((description, self.scene()))
+        self.update_undo_buttons()
+        polygons_changed = polygons != self.polygons
+        self.polygons, self.points = polygons, points
+        self.set_status(f"{verb} {description}.")
+        if polygons_changed:
+            self.polygons_changed()
+        else:
+            self.redraw()
+
+    def update_undo_buttons(self):
+        """Enable the undo and redo buttons if there's something to do."""
+        for button, changes in ((self.undo_button, self.history),
+                                (self.redo_button, self.redo_history)):
+            button.configure(state=tk.NORMAL if changes else tk.DISABLED)
 
     def clear(self):
+        if self.polygons or self.points:
+            self.remember("clearing")
         self.polygons = []
         self.points = []
         self.clear_creases()
