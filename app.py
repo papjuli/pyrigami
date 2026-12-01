@@ -128,7 +128,13 @@ class PolygonApp:
         )
         self.status.pack(side=tk.BOTTOM, fill=tk.X, padx=4, pady=2)
 
-        self.canvas = tk.Canvas(root, bg="white", width=900, height=650,
+        # The paper's size until the window is resized. Saved at 96 pixels
+        # to the inch, it prints at 10.9 x 8.2 in: just inside letter or A4
+        # paper turned sideways, but not inside most printers' margins, so
+        # printing may need to shrink it a little to fit the page. The
+        # toolbar fits in its width, as a wider toolbar would widen the
+        # window, and with it the paper.
+        self.canvas = tk.Canvas(root, bg="white", width=1050, height=790,
                                 highlightthickness=0)
         self.canvas.pack(fill=tk.BOTH, expand=True)
         self.canvas.bind("<ButtonPress-1>", self.on_press)

@@ -265,10 +265,13 @@ def main():
     OUT_DIR.mkdir(exist_ok=True)
     root = tk.Tk()
     app = PolygonApp(root)
+    # Draw on the tests' paper, smaller than the app's. Pin the window's
+    # size to it, so that neither the toolbar nor a long status line can
+    # widen it, which would make the paper bigger than in the tests. The
+    # toolbar is cut off, which doesn't matter here.
+    app.canvas.configure(width=WIDTH, height=HEIGHT)
     root.update()
-    # Pin the window's size, so that a long status line can't widen it,
-    # which would make the paper bigger than in the tests.
-    root.geometry(f"{root.winfo_width()}x{root.winfo_height()}")
+    root.geometry(f"{WIDTH}x{root.winfo_reqheight()}")
     results = []
     for name, polygons in SCENES.items():
         r = analyse(name, polygons)
