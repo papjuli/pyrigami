@@ -30,8 +30,15 @@ being drawn. Undo, or Ctrl+Z, takes back these changes one at a time, as
 well as adding points, closing polygons and clearing, and Redo, or Ctrl+Y
 or Ctrl+Shift+Z, makes them again.
 
-The save button saves the drawing on the whole canvas, the sheet of paper,
-as a PDF, PNG or SVG file to print (see canvas_export.py).
+Rolling the scroll wheel zooms in and out around the mouse, and dragging
+with the wheel pressed down pans. Ctrl+0 goes back to 100%, with the paper
+filling the canvas. The paper is the canvas at 100%, so its size follows
+the window's; zoomed out, the grey around it is off the paper, where the
+polygons and the creases still show but not the fill.
+
+The save button saves the drawing on the whole sheet of paper, at 100%
+whatever the zoom, as a PDF, PNG or SVG file to print (see
+canvas_export.py).
 
 Dependencies:
     pip install -r requirements.txt
@@ -65,6 +72,14 @@ POINT_RADIUS = 4
 GRAB_RADIUS = POINT_RADIUS + 4  # how near a vertex a press grabs it
 EDGE_RADIUS = 5  # how near an edge a press adds a vertex to it
 FILL_COLOR = "#e3ecf9"
+OFF_PAPER_COLOR = "#d6d6d6"
+PAPER_EDGE_COLOR = "#888"
+
+# Each step of the scroll wheel zooms by a quarter of a doubling, between a
+# quarter of the paper's size and 16 times it.
+ZOOM_STEPS_PER_DOUBLING = 4
+MIN_ZOOM_LEVEL = -2 * ZOOM_STEPS_PER_DOUBLING
+MAX_ZOOM_LEVEL = 4 * ZOOM_STEPS_PER_DOUBLING
 
 INSIDE = "inside skeleton"
 OUTSIDE = "outside skeleton"
@@ -130,32 +145,57 @@ class PolygonApp:
         # The save dialog starts with the file type saved last.
         self.save_type = tk.StringVar(root, value=next(iter(SAVE_TYPES)))
 
+        statusbar = ttk.Frame(root)
+        statusbar.pack(side=tk.BOTTOM, fill=tk.X)
+        self.zoom_label = ttk.Label(statusbar, foreground="#666")
+        self.zoom_label.pack(side=tk.RIGHT, padx=4, pady=2)
         self.status = ttk.Label(
-            root,
+            statusbar,
             text="Click to add points. Click near the first point (red) to "
                  "close. Right-click a point to remove it or the polygon.",
         )
-        self.status.pack(side=tk.BOTTOM, fill=tk.X, padx=4, pady=2)
+        self.status.pack(side=tk.LEFT, fill=tk.X, padx=4, pady=2)
 
-        # The paper's size until the window is resized. Saved at 96 pixels
-        # to the inch, it prints at 10.9 x 8.2 in: just inside letter or A4
-        # paper turned sideways, but not inside most printers' margins, so
-        # printing may need to shrink it a little to fit the page. The
-        # toolbar fits in its width, as a wider toolbar would widen the
-        # window, and with it the paper.
+        # The canvas at 100% is the paper, and this is its size until the
+        # window is resized. Saved at 96 pixels to the inch, it prints at
+        # 10.9 x 8.2 in: just inside letter or A4 paper turned sideways, but
+        # not inside most printers' margins, so printing may need to shrink
+        # it a little to fit the page. The toolbar fits in its width, as a
+        # wider toolbar would widen the window, and with it the paper.
         self.canvas = tk.Canvas(root, bg="white", width=1050, height=790,
                                 highlightthickness=0)
         self.canvas.pack(fill=tk.BOTH, expand=True)
         self.canvas.bind("<ButtonPress-1>", self.on_press)
         self.canvas.bind("<B1-Motion>", self.on_drag)
         self.canvas.bind("<ButtonRelease-1>", self.on_release)
-        # Tk numbers the right mouse button 2 on macOS and 3 elsewhere.
-        right = 2 if root.tk.call("tk", "windowingsystem") == "aqua" else 3
+        # Tk numbers the right mouse button 2 on macOS and 3 elsewhere, and
+        # the middle one, the scroll wheel pressed down, the other way round.
+        aqua = root.tk.call("tk", "windowingsystem") == "aqua"
+        right, middle = (2, 3) if aqua else (3, 2)
         self.canvas.bind(f"<ButtonPress-{right}>", self.on_right_press)
         self.menu = tk.Menu(self.canvas, tearoff=0)  # the right-click menu
         self.canvas.bind("<Motion>", self.on_motion)
         self.canvas.bind("<Leave>", self.on_leave)
         self.canvas.bind("<Configure>", self.on_resize)
+        # Tk 8.6 on X11 sends the scroll wheel's steps as presses of
+        # buttons 4 and 5, and elsewhere, or in later versions, as
+        # <MouseWheel> events.
+        self.canvas.bind("<Button-4>", lambda event: self.zoom(1, event))
+        self.canvas.bind("<Button-5>", lambda event: self.zoom(-1, event))
+        self.canvas.bind("<MouseWheel>", self.on_wheel)
+        # Tk 8.6 on macOS counts a step of the wheel as 1 in <MouseWheel>
+        # events' delta, and the rest count it as 120, and smooth scrolling
+        # as less.
+        self.wheel_step = 1 if aqua and tk.TkVersion < 8.7 else 120
+        self.wheel_turned = 0  # the wheel's turn not yet zoomed by, in steps
+        self.canvas.bind(f"<ButtonPress-{middle}>", self.on_pan_start)
+        self.canvas.bind(f"<B{middle}-Motion>", self.on_pan)
+        self.canvas.bind(f"<ButtonRelease-{middle}>", self.on_pan_end)
+        root.bind("<Control-Key-0>", self.reset_view)
+        self.view = View()
+        # The canvas point and the view a pan started from, until it ends.
+        self.pan_start = None
+        self.update_zoom_label()
 
         self.polygons = []
         self.points = []
@@ -183,11 +223,31 @@ class PolygonApp:
     # --- input handling ---------------------------------------------------
 
     def snap(self, x, y):
-        return snap_to_grid(x, y, self.grid_var.get())
+        """The point to put at (x, y) in the plane: the nearest grid point,
+        or with no grid, (x, y) rounded to about a pixel on the canvas.
+
+        It's rounded to a whole number of units at 100% and below, as on
+        the canvas before zooming, and to a power of two's fraction of a
+        unit, no bigger than a pixel, when zoomed in, keeping the
+        coordinates to a few significant bits.
+        """
+        grid = self.grid_var.get()
+        if grid != NO_GRID:
+            return snap_to_grid(x, y, grid)
+        n = 2 ** max(0, math.ceil(self.view.level / ZOOM_STEPS_PER_DOUBLING))
+        return round(x * n) / n, round(y * n) / n
+
+    def radius(self, pixels):
+        """A radius of pixels on the canvas, in the plane's units."""
+        return pixels / self.view.zoom
+
+    def plane_point(self, event):
+        """The point in the plane under the mouse."""
+        return self.view.to_plane(event.x, event.y)
 
     def find_vertex(self, x, y):
         """Return (poly_idx, vert_idx) of a closed-polygon vertex near (x, y), or None."""
-        r2 = GRAB_RADIUS ** 2
+        r2 = self.radius(GRAB_RADIUS) ** 2
         for pi, poly in enumerate(self.polygons):
             for vi, (px, py) in enumerate(poly):
                 if (x - px) ** 2 + (y - py) ** 2 <= r2:
@@ -196,32 +256,33 @@ class PolygonApp:
 
     def find_point(self, x, y):
         """Return the index of a point being drawn near (x, y), or None."""
-        r2 = GRAB_RADIUS ** 2
+        r2 = self.radius(GRAB_RADIUS) ** 2
         return next((i for i, (px, py) in enumerate(self.points)
                      if (x - px) ** 2 + (y - py) ** 2 <= r2), None)
 
     def on_press(self, event):
-        target = self.find_vertex(event.x, event.y)
+        px, py = self.plane_point(event)
+        target = self.find_vertex(px, py)
         if target is not None:
             self.drag_target = target
             self.drag_moved = False
             self.drag_start = ("moving a vertex", self.scene())
             return
 
-        edge = nearest_edge(self.polygons, event.x, event.y, EDGE_RADIUS)
+        edge = nearest_edge(self.polygons, px, py, self.radius(EDGE_RADIUS))
         if edge is not None:
             self.drag_target = None
             self.drag_moved = False
             self.drag_start = ("adding a vertex", self.scene())
             self.new_vertex_edge = edge
-            self.add_vertex(edge, self.snap(event.x, event.y))
+            self.add_vertex(edge, self.snap(px, py))
             return
 
-        x, y = self.snap(event.x, event.y)
+        x, y = self.snap(px, py)
 
         if len(self.points) >= 3:
             x0, y0 = self.points[0]
-            if (x - x0) ** 2 + (y - y0) ** 2 <= CLOSE_RADIUS ** 2:
+            if (x - x0) ** 2 + (y - y0) ** 2 <= self.radius(CLOSE_RADIUS) ** 2:
                 self.remember(f"closing polygon #{len(self.polygons) + 1}")
                 self.polygons.append(list(self.points))
                 self.points = []
@@ -268,7 +329,7 @@ class PolygonApp:
         self.redraw()
 
     def on_drag(self, event):
-        new_pos = self.snap(event.x, event.y)
+        new_pos = self.snap(*self.plane_point(event))
         if self.new_vertex_edge is not None:
             self.add_vertex(self.new_vertex_edge, new_pos)
             return
@@ -295,12 +356,12 @@ class PolygonApp:
 
     def on_right_press(self, event):
         """Show the menu to remove the vertex or polygon right-clicked."""
-        if self.fill_menu(event.x, event.y):
+        if self.fill_menu(*self.plane_point(event)):
             self.menu.tk_popup(event.x_root, event.y_root)
 
     def fill_menu(self, x, y):
-        """Fill the right-click menu for (x, y), and return whether it has
-        anything in it.
+        """Fill the right-click menu for (x, y) in the plane, and return
+        whether it has anything in it.
 
         At a vertex, it offers to remove the vertex or its polygon, and
         elsewhere on a polygon, to remove the polygon. The polygon being
@@ -330,7 +391,7 @@ class PolygonApp:
             self.menu.add_command(label="Remove unfinished polygon",
                                   command=self.remove_points)
             return True
-        pi = polygon_at(self.polygons, x, y)
+        pi = polygon_at(self.polygons, x, y, self.radius(EDGE_RADIUS))
         if pi is not None:
             self.menu.add_command(label=f"Remove polygon #{pi + 1}",
                                   command=lambda: self.remove_polygon(pi))
@@ -379,10 +440,11 @@ class PolygonApp:
             self.redraw()
 
     def on_motion(self, event):
-        if self.find_vertex(event.x, event.y) is not None:
+        x, y = self.plane_point(event)
+        if self.find_vertex(x, y) is not None:
             cursor = "hand2"
-        elif nearest_edge(self.polygons, event.x, event.y,
-                          EDGE_RADIUS) is not None:
+        elif nearest_edge(self.polygons, x, y,
+                          self.radius(EDGE_RADIUS)) is not None:
             cursor = "plus"
         else:
             cursor = ""
@@ -393,17 +455,60 @@ class PolygonApp:
                 self.hover = None
                 self.redraw()
             return
-        new_hover = self.snap(event.x, event.y)
+        new_hover = self.snap(x, y)
         if self.hover != new_hover:
             self.hover = new_hover
             self.redraw()
+
+    def on_wheel(self, event):
+        """Zoom by the scroll wheel's turn in a <MouseWheel> event, a step
+        at a time, keeping what's left of it for the next event."""
+        self.wheel_turned += event.delta / self.wheel_step
+        steps = math.trunc(self.wheel_turned)
+        self.wheel_turned -= steps
+        if steps:
+            self.zoom(steps, event)
+
+    def zoom(self, steps, event):
+        """Zoom in by steps, or out for negative ones, around the mouse."""
+        view = self.view.zoomed(steps, event.x, event.y)
+        if view != self.view:
+            self.view = view
+            self.update_zoom_label()
+            self.redraw()
+
+    def on_pan_start(self, event):
+        self.pan_start = (event.x, event.y, self.view)
+        self.canvas.configure(cursor="fleur")
+
+    def on_pan(self, event):
+        if self.pan_start is None:
+            return
+        x, y, view = self.pan_start
+        self.view = view.panned(event.x - x, event.y - y)
+        self.redraw()
+
+    def on_pan_end(self, _event):
+        self.pan_start = None
+        self.canvas.configure(cursor="")
+
+    def reset_view(self, _event=None):
+        """Go back to 100%, with the paper filling the canvas."""
+        if self.pan_start is not None:
+            return  # a key pressed in the middle of a pan
+        self.view = View()
+        self.update_zoom_label()
+        self.redraw()
+
+    def update_zoom_label(self):
+        self.zoom_label.configure(text=f"{self.view.zoom:.0%}")
 
     def on_mode_change(self, _event):
         if self.show_skeleton:
             self.compute_skeleton(silent=True)
 
     def on_resize(self, _event):
-        # The canvas is the paper, so the creases depend on its size.
+        # The paper is the canvas at 100%, so the creases depend on its size.
         if self.show_skeleton:
             self.compute_skeleton(silent=True)
         else:
@@ -499,11 +604,27 @@ class PolygonApp:
         if not os.path.splitext(path)[1]:
             path += SAVE_TYPES.get(self.save_type.get(), ".pdf")
         try:
-            canvas_export.save(self.canvas, path, skip_tags=("hover",))
+            self.save_paper(path)
         except (OSError, ValueError) as e:
             messagebox.showerror("Could not save", str(e))
             return
         self.set_status(f"Saved {path}")
+
+    def save_paper(self, path):
+        """Save the drawing on the paper to path, at 100% whatever the view.
+
+        The canvas shows the paper at 100% for a moment, drawn again, and
+        the file is made from it; Tk doesn't show the canvas in between.
+        """
+        view, self.view = self.view, View()
+        self.redraw()
+        try:
+            # The line to the mouse follows it, and the view's items show
+            # where the paper is on the canvas, which the file shows itself.
+            canvas_export.save(self.canvas, path, skip_tags=("hover", "view"))
+        finally:
+            self.view = view
+            self.redraw()
 
     def set_status(self, text):
         self.status.configure(text=text)
@@ -517,9 +638,47 @@ class PolygonApp:
         else:
             self.draw_fill()
         self.draw_grid()
+        self.draw_off_paper()
         self.draw_polygon()
         self.draw_skeleton()
+        # All of that is drawn in the plane's coordinates, so zoom it and
+        # move it into view. That leaves the widths of the lines and their
+        # dashes alone, as they should be.
+        view = self.view
+        if view != View():
+            self.canvas.scale("all", 0, 0, view.zoom, view.zoom)
+            self.canvas.move("all", view.dx, view.dy)
+        # The points are drawn on the canvas, so they keep their size.
         self.draw_points()
+
+    def paper_size(self):
+        """The paper's width and height: the canvas's, at 100%."""
+        return self.canvas.winfo_width(), self.canvas.winfo_height()
+
+    def visible_box(self):
+        """The box (x0, y0, x1, y1) of the plane on the canvas."""
+        return (*self.view.to_plane(0, 0),
+                *self.view.to_plane(*self.paper_size()))
+
+    def draw_off_paper(self):
+        """Grey over the plane off the paper on the canvas, with a line
+        along the edge of the paper, if it doesn't fill the canvas.
+
+        They're tagged "view" to leave them out of saved files.
+        """
+        x0, y0, x1, y1 = self.visible_box()
+        width, height = self.paper_size()
+        boxes = [(x0, y0, x1, 0), (x0, height, x1, y1),  # above and below
+                 (x0, 0, 0, height), (width, 0, x1, height)]  # left, right
+        boxes = [(a, b, c, d) for a, b, c, d in boxes if a < c and b < d]
+        for a, b, c, d in boxes:
+            self.canvas.create_polygon(a, b, c, b, c, d, a, d,
+                                       fill=OFF_PAPER_COLOR, outline="",
+                                       tags="view")
+        if boxes:
+            corners = [(0, 0), (width, 0), (width, height), (0, height)]
+            self.canvas.create_line(corners + corners[:1],
+                                    fill=PAPER_EDGE_COLOR, tags="view")
 
     def draw_fill(self):
         # Paint polygons from the outermost inwards, alternating between the
@@ -539,8 +698,17 @@ class PolygonApp:
             self.canvas.create_polygon(corridor.rings[0], fill=color, outline="")
 
     def draw_grid(self):
-        for line in grid_lines(self.grid_var.get(), self.canvas.winfo_width(),
-                               self.canvas.winfo_height()):
+        """Draw the grid on the paper, where it's on the canvas.
+
+        Off the paper, points still snap to it, but it isn't drawn, to keep
+        the grey there plain.
+        """
+        x0, y0, x1, y1 = self.visible_box()
+        width, height = self.paper_size()
+        x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, width), min(y1, height)
+        if x0 >= x1 or y0 >= y1:
+            return
+        for line in grid_lines(self.grid_var.get(), x0, y0, x1, y1):
             self.canvas.create_line(line, fill="#eee")
 
     def draw_polygon(self):
@@ -564,10 +732,12 @@ class PolygonApp:
     def draw_points(self):
         r = POINT_RADIUS
         for poly in self.polygons:
-            for x, y in poly:
+            for point in poly:
+                x, y = self.view.to_canvas(*point)
                 self.canvas.create_oval(x - r, y - r, x + r, y + r,
                                         fill="#1e6fd9", outline="")
-        for i, (x, y) in enumerate(self.points):
+        for i, point in enumerate(self.points):
+            x, y = self.view.to_canvas(*point)
             highlight = (i == 0 and len(self.points) >= 3)
             color = "red" if highlight else "#1e6fd9"
             self.canvas.create_oval(x - r, y - r, x + r, y + r,
@@ -683,6 +853,42 @@ class PolygonApp:
         self.redraw()
 
 
+class View(NamedTuple):
+    """How the canvas shows the plane: zoomed in or out, and panned.
+
+    The point (x, y) in the plane shows at (x * zoom + dx, y * zoom + dy) on
+    the canvas, where zoom is 2 ** (level / ZOOM_STEPS_PER_DOUBLING).
+    Counting the zoom in steps keeps it exactly 1 at level 0, so the default
+    view shows the plane as it is, the paper filling the canvas.
+    """
+    level: int = 0
+    dx: float = 0
+    dy: float = 0
+
+    @property
+    def zoom(self):
+        return 2 ** (self.level / ZOOM_STEPS_PER_DOUBLING)
+
+    def to_canvas(self, x, y):
+        """Where the point (x, y) in the plane is on the canvas."""
+        return x * self.zoom + self.dx, y * self.zoom + self.dy
+
+    def to_plane(self, x, y):
+        """The point in the plane at (x, y) on the canvas."""
+        return (x - self.dx) / self.zoom, (y - self.dy) / self.zoom
+
+    def zoomed(self, steps, x, y):
+        """This view zoomed in by steps, or out for negative ones, as far as
+        it goes, keeping what's at (x, y) on the canvas where it is."""
+        level = max(MIN_ZOOM_LEVEL, min(MAX_ZOOM_LEVEL, self.level + steps))
+        ratio = View(level).zoom / self.zoom
+        return View(level, x - (x - self.dx) * ratio, y - (y - self.dy) * ratio)
+
+    def panned(self, dx, dy):
+        """This view with the plane moved by (dx, dy) on the canvas."""
+        return View(self.level, self.dx + dx, self.dy + dy)
+
+
 def snap_to_grid(x, y, grid):
     """The point of the given grid nearest to (x, y), or (x, y) with no grid.
 
@@ -726,13 +932,13 @@ def nearest_edge(polygons, x, y, radius):
     return best
 
 
-def polygon_at(polygons, x, y):
+def polygon_at(polygons, x, y, radius: float = EDGE_RADIUS):
     """The index of the polygon at (x, y), or None.
 
-    That's the polygon with an edge within EDGE_RADIUS of it, or else the
+    That's the polygon with an edge within radius of it, or else the
     innermost one around it, whose fill shows there: inside a hole, the hole.
     """
-    edge = nearest_edge(polygons, x, y, EDGE_RADIUS)
+    edge = nearest_edge(polygons, x, y, radius)
     if edge is not None:
         return edge[0]
     # Polygons don't cross, so the ones around a point are nested, and the
@@ -742,25 +948,35 @@ def polygon_at(polygons, x, y):
                key=lambda i: abs(signed_area(polygons[i])), default=None)
 
 
-def grid_lines(grid, width, height):
-    """The lines to draw for the given grid on a width x height canvas.
+def grid_lines(grid, x0, y0, x1, y1):
+    """The lines to draw for the given grid over the box from (x0, y0) to
+    (x1, y1), the part of the plane on the canvas.
 
-    Returns (x1, y1, x2, y2) tuples, which may stick out of the canvas.
+    Returns (x1, y1, x2, y2) tuples, which may stick out of the box. The
+    lines along the box's right and bottom edges are left out, as they'd be
+    just off the canvas.
     """
+    def indices(start, end, spacing):
+        """The k with k * spacing from start up to, but not including, end."""
+        return range(math.ceil(start / spacing), math.ceil(end / spacing))
+
     if grid == SQUARE_GRID:
-        return ([(x, 0, x, height) for x in range(0, width, GRID_SIZE)]
-                + [(0, y, width, y) for y in range(0, height, GRID_SIZE)])
+        return ([(x * GRID_SIZE, y0, x * GRID_SIZE, y1)
+                 for x in indices(x0, x1, GRID_SIZE)]
+                + [(x0, y * GRID_SIZE, x1, y * GRID_SIZE)
+                   for y in indices(y0, y1, GRID_SIZE)])
     if grid == TRIANGLE_GRID:
         # Besides the rows, the triangle sides run at 60 degrees to them in
-        # both directions, through the points of the top row.
-        dx = height / math.sqrt(3)  # their sideways run from top to bottom
-        n = math.ceil(dx / GRID_SIZE)
-        return ([(0, row * TRIANGLE_ROW_HEIGHT, width, row * TRIANGLE_ROW_HEIGHT)
-                 for row in range(math.ceil(height / TRIANGLE_ROW_HEIGHT))]
-                + [(k * GRID_SIZE, 0, k * GRID_SIZE + dx, height)
-                   for k in range(-n, math.ceil(width / GRID_SIZE) + 1)]
-                + [(k * GRID_SIZE, 0, k * GRID_SIZE - dx, height)
-                   for k in range(0, math.ceil(width / GRID_SIZE) + n + 1)])
+        # both directions, through the points of row 0, at x = k * GRID_SIZE.
+        # The ones through the box are those whose stretch from its top to
+        # its bottom overlaps it sideways.
+        run = 1 / math.sqrt(3)  # their sideways run for each unit down
+        return ([(x0, row * TRIANGLE_ROW_HEIGHT, x1, row * TRIANGLE_ROW_HEIGHT)
+                 for row in indices(y0, y1, TRIANGLE_ROW_HEIGHT)]
+                + [(k * GRID_SIZE + y0 * run, y0, k * GRID_SIZE + y1 * run, y1)
+                   for k in indices(x0 - y1 * run, x1 - y0 * run, GRID_SIZE)]
+                + [(k * GRID_SIZE - y0 * run, y0, k * GRID_SIZE - y1 * run, y1)
+                   for k in indices(x0 + y0 * run, x1 + y1 * run, GRID_SIZE)])
     return []
 
 
