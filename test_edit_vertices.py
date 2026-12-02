@@ -10,7 +10,7 @@ import tkinter as tk
 import unittest
 from types import SimpleNamespace
 
-from app import EDGE_RADIUS, PolygonApp, nearest_edge, polygon_at
+from app import EDGE_RADIUS, PolygonApp, View, nearest_edge, polygon_at
 
 SQUARE = [(100, 100), (200, 100), (200, 200), (100, 200)]
 PENTAGON = [(100, 100), (140, 60), (200, 100), (200, 200), (100, 200)]
@@ -83,6 +83,9 @@ class AppTest(unittest.TestCase):
             self.skipTest(f"no display: {e}")
         self.root.withdraw()
         self.app = PolygonApp(self.root)
+        # At 100%, with the paper's corner at the canvas's, so that the
+        # tests click at the points of the plane.
+        self.app.view = View()
         self.app.polygons = [list(poly) for poly in self.polygons]
 
     def tearDown(self):

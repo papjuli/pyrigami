@@ -3,11 +3,11 @@ Draw a multipolygon and compute the folds that cut it out by fold-and-cut.
 
 The fold-and-cut problem asks how to fold a sheet of paper flat so that a
 single straight cut cuts out a given shape: all of the shape's edges must
-land on one line, with no other part of the paper on it. Here the canvas is
-the sheet of paper and the shape is a multipolygon drawn on it, its polygons
-combined with the even-odd rule: a polygon drawn inside another one becomes
-a hole, a polygon drawn inside a hole becomes an island, and polygons drawn
-side by side are separate parts.
+land on one line, with no other part of the paper on it. Here the canvas
+shows part of a big sheet of paper and the shape is a multipolygon drawn on
+it, its polygons combined with the even-odd rule: a polygon drawn inside
+another one becomes a hole, a polygon drawn inside a hole becomes an
+island, and polygons drawn side by side are separate parts.
 
 The folds come from the straight skeleton method of Demaine, Demaine and
 Lubiw. Its crease pattern is the straight skeleton of the inside and the
@@ -31,14 +31,14 @@ well as adding points, closing polygons and clearing, and Redo, or Ctrl+Y
 or Ctrl+Shift+Z, makes them again.
 
 Rolling the scroll wheel zooms in and out around the mouse, and dragging
-with the wheel pressed down pans. Ctrl+0 goes back to 100%, with the paper
-filling the canvas. The paper is the canvas at 100%, so its size follows
-the window's; zoomed out, the grey around it is off the paper, where the
-polygons and the creases still show but not the fill.
+with the wheel pressed down pans. Ctrl+0 goes back to 100%, with the middle
+of the paper in the middle of the canvas. The paper is four times the
+canvas's starting size each way, so zoomed all the way out, to 25%, the
+canvas still shows only paper. Beyond its edge is grey, where the polygons
+and the creases still show, but not the fill or the grid.
 
-The save button saves the drawing on the whole sheet of paper, at 100%
-whatever the zoom, as a PDF, PNG or SVG file to print (see
-canvas_export.py).
+The save button saves what the canvas shows, as it shows it, as a PDF, PNG
+or SVG file to print (see canvas_export.py).
 
 Dependencies:
     pip install -r requirements.txt
@@ -75,11 +75,20 @@ FILL_COLOR = "#e3ecf9"
 OFF_PAPER_COLOR = "#d6d6d6"
 PAPER_EDGE_COLOR = "#888"
 
-# Each step of the scroll wheel zooms by a quarter of a doubling, between a
-# quarter of the paper's size and 16 times it.
+# Each step of the scroll wheel zooms by a quarter of a doubling, from 25%
+# to 1600%.
 ZOOM_STEPS_PER_DOUBLING = 4
 MIN_ZOOM_LEVEL = -2 * ZOOM_STEPS_PER_DOUBLING
 MAX_ZOOM_LEVEL = 4 * ZOOM_STEPS_PER_DOUBLING
+
+# The canvas's size until the window is resized. Saved at 96 pixels to the
+# inch, it prints at 10.9 x 8.2 in: just inside letter or A4 paper turned
+# sideways, but not inside most printers' margins, so printing may need to
+# shrink it a little to fit the page.
+CANVAS_WIDTH, CANVAS_HEIGHT = 1050, 790
+# The paper, from (0, 0) to (PAPER_WIDTH, PAPER_HEIGHT), the size the canvas
+# shows it at 25%, so that zoomed all the way out, it still shows only paper.
+PAPER_WIDTH, PAPER_HEIGHT = 4 * CANVAS_WIDTH, 4 * CANVAS_HEIGHT
 
 INSIDE = "inside skeleton"
 OUTSIDE = "outside skeleton"
@@ -156,14 +165,10 @@ class PolygonApp:
         )
         self.status.pack(side=tk.LEFT, fill=tk.X, padx=4, pady=2)
 
-        # The canvas at 100% is the paper, and this is its size until the
-        # window is resized. Saved at 96 pixels to the inch, it prints at
-        # 10.9 x 8.2 in: just inside letter or A4 paper turned sideways, but
-        # not inside most printers' margins, so printing may need to shrink
-        # it a little to fit the page. The toolbar fits in its width, as a
-        # wider toolbar would widen the window, and with it the paper.
-        self.canvas = tk.Canvas(root, bg="white", width=1050, height=790,
-                                highlightthickness=0)
+        # The toolbar fits in the canvas's width, as a wider toolbar would
+        # widen the window, and with it what's saved to print.
+        self.canvas = tk.Canvas(root, bg="white", width=CANVAS_WIDTH,
+                                height=CANVAS_HEIGHT, highlightthickness=0)
         self.canvas.pack(fill=tk.BOTH, expand=True)
         self.canvas.bind("<ButtonPress-1>", self.on_press)
         self.canvas.bind("<B1-Motion>", self.on_drag)
@@ -192,7 +197,10 @@ class PolygonApp:
         self.canvas.bind(f"<B{middle}-Motion>", self.on_pan)
         self.canvas.bind(f"<ButtonRelease-{middle}>", self.on_pan_end)
         root.bind("<Control-Key-0>", self.reset_view)
-        self.view = View()
+        # The paper's width and height, which the creases depend on; see
+        # resize_paper() to change them.
+        self.paper_size: tuple[float, float] = (PAPER_WIDTH, PAPER_HEIGHT)
+        self.view = self.home_view(CANVAS_WIDTH, CANVAS_HEIGHT)
         # The canvas point and the view a pan started from, until it ends.
         self.pan_start = None
         self.update_zoom_label()
@@ -492,11 +500,28 @@ class PolygonApp:
         self.pan_start = None
         self.canvas.configure(cursor="")
 
+    def resize_paper(self, width: float, height: float):
+        """Make the paper width x height, from (0, 0) as before, and keep
+        the creases shown up to date, as they depend on it. The view stays
+        as it is."""
+        self.paper_size = (width, height)
+        if self.show_skeleton:
+            self.compute_skeleton(silent=True)
+        else:
+            self.redraw()
+
+    def home_view(self, width, height):
+        """The view at 100% with the middle of the paper in the middle of a
+        width x height canvas."""
+        paper_width, paper_height = self.paper_size
+        return View(0, (width - paper_width) / 2, (height - paper_height) / 2)
+
     def reset_view(self, _event=None):
-        """Go back to 100%, with the paper filling the canvas."""
+        """Go back to 100%, with the middle of the paper in the middle of
+        the canvas."""
         if self.pan_start is not None:
             return  # a key pressed in the middle of a pan
-        self.view = View()
+        self.view = self.home_view(*self.canvas_size())
         self.update_zoom_label()
         self.redraw()
 
@@ -508,11 +533,7 @@ class PolygonApp:
             self.compute_skeleton(silent=True)
 
     def on_resize(self, _event):
-        # The paper is the canvas at 100%, so the creases depend on its size.
-        if self.show_skeleton:
-            self.compute_skeleton(silent=True)
-        else:
-            self.redraw()
+        self.redraw()  # to show more of the paper, or less
 
     def on_leave(self, _event):
         self.canvas.configure(cursor="")
@@ -604,27 +625,13 @@ class PolygonApp:
         if not os.path.splitext(path)[1]:
             path += SAVE_TYPES.get(self.save_type.get(), ".pdf")
         try:
-            self.save_paper(path)
+            # Leaving out the line following the mouse, and the grey off the
+            # paper, not to print it.
+            canvas_export.save(self.canvas, path, skip_tags=("hover", "view"))
         except (OSError, ValueError) as e:
             messagebox.showerror("Could not save", str(e))
             return
         self.set_status(f"Saved {path}")
-
-    def save_paper(self, path):
-        """Save the drawing on the paper to path, at 100% whatever the view.
-
-        The canvas shows the paper at 100% for a moment, drawn again, and
-        the file is made from it; Tk doesn't show the canvas in between.
-        """
-        view, self.view = self.view, View()
-        self.redraw()
-        try:
-            # The line to the mouse follows it, and the view's items show
-            # where the paper is on the canvas, which the file shows itself.
-            canvas_export.save(self.canvas, path, skip_tags=("hover", "view"))
-        finally:
-            self.view = view
-            self.redraw()
 
     def set_status(self, text):
         self.status.configure(text=text)
@@ -651,14 +658,13 @@ class PolygonApp:
         # The points are drawn on the canvas, so they keep their size.
         self.draw_points()
 
-    def paper_size(self):
-        """The paper's width and height: the canvas's, at 100%."""
+    def canvas_size(self):
         return self.canvas.winfo_width(), self.canvas.winfo_height()
 
     def visible_box(self):
         """The box (x0, y0, x1, y1) of the plane on the canvas."""
         return (*self.view.to_plane(0, 0),
-                *self.view.to_plane(*self.paper_size()))
+                *self.view.to_plane(*self.canvas_size()))
 
     def draw_off_paper(self):
         """Grey over the plane off the paper on the canvas, with a line
@@ -667,7 +673,7 @@ class PolygonApp:
         They're tagged "view" to leave them out of saved files.
         """
         x0, y0, x1, y1 = self.visible_box()
-        width, height = self.paper_size()
+        width, height = self.paper_size
         boxes = [(x0, y0, x1, 0), (x0, height, x1, y1),  # above and below
                  (x0, 0, 0, height), (width, 0, x1, height)]  # left, right
         boxes = [(a, b, c, d) for a, b, c, d in boxes if a < c and b < d]
@@ -704,7 +710,7 @@ class PolygonApp:
         the grey there plain.
         """
         x0, y0, x1, y1 = self.visible_box()
-        width, height = self.paper_size()
+        width, height = self.paper_size
         x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, width), min(y1, height)
         if x0 >= x1 or y0 >= y1:
             return
@@ -790,9 +796,7 @@ class PolygonApp:
             return
 
         mode = self.mode_var.get()
-        creases = compute_creases(self.polygons, mode,
-                                  self.canvas.winfo_width(),
-                                  self.canvas.winfo_height())
+        creases = compute_creases(self.polygons, mode, *self.paper_size)
         self.skeleton_edges = creases.skeleton
         self.perpendiculars = creases.perpendiculars
         folds, errors = creases.folds, creases.errors
@@ -824,8 +828,7 @@ class PolygonApp:
             )
         elif mode == CORRIDORS:
             # The corridors are in the plane; count the ones on the paper.
-            paper = box(0, 0, self.canvas.winfo_width(),
-                        self.canvas.winfo_height())
+            paper = box(0, 0, *self.paper_size)
             shown = [c for c in self.corridors
                      if Polygon(c.rings[0], c.rings[1:]).intersection(paper).area
                      > 1e-6]

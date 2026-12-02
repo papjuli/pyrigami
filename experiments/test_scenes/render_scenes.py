@@ -42,7 +42,8 @@ from shapely import Polygon, box
 import canvas_export
 import mountain_valley
 from app import (CORRIDORS, FOLD_AND_CUT, INSIDE, MOUNTAIN_VALLEY, OUTSIDE,
-                 SQUARE_GRID, TRIANGLE_GRID, PolygonApp, compute_creases)
+                 SQUARE_GRID, TRIANGLE_GRID, PolygonApp, View,
+                 compute_creases)
 from fold_check import (folding_problems, kawasaki_problems,
                         mountain_valley_problems)
 from geometry import group_holes
@@ -265,10 +266,13 @@ def main():
     OUT_DIR.mkdir(exist_ok=True)
     root = tk.Tk()
     app = PolygonApp(root)
-    # Draw on the tests' paper, smaller than the app's. Pin the window's
-    # size to it, so that neither the toolbar nor a long status line can
-    # widen it, which would make the paper bigger than in the tests. The
-    # toolbar is cut off, which doesn't matter here.
+    # Draw on the tests' paper, smaller than the app's, with the canvas
+    # showing all of it at 100%, so that the PDFs show the whole paper.
+    # Pin the window's size to it, so that neither the toolbar nor a long
+    # status line can widen it, which would put more than the paper in the
+    # PDFs. The toolbar is cut off, which doesn't matter here.
+    app.resize_paper(WIDTH, HEIGHT)
+    app.view = View()
     app.canvas.configure(width=WIDTH, height=HEIGHT)
     root.update()
     root.geometry(f"{WIDTH}x{root.winfo_reqheight()}")

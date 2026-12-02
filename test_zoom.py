@@ -1,5 +1,6 @@
 """
-Tests for zooming with the scroll wheel and panning by dragging with it.
+Tests for zooming with the scroll wheel and panning by dragging with it,
+around the big paper, and for saving what the canvas shows.
 
 Run with: python -m unittest
 The tests driving the app need a display, and are skipped without one.
@@ -11,8 +12,9 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from app import (FILL_COLOR, GRID_SIZE, MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL,
-                 NO_GRID, POINT_RADIUS, SQUARE_GRID, TRIANGLE_GRID,
+from app import (CANVAS_HEIGHT, CANVAS_WIDTH, FOLD_AND_CUT, GRID_SIZE,
+                 MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL, NO_GRID, PAPER_HEIGHT,
+                 PAPER_WIDTH, POINT_RADIUS, SQUARE_GRID, TRIANGLE_GRID,
                  TRIANGLE_ROW_HEIGHT, View, grid_lines)
 from canvas_export import canvas_shapes
 from test_edit_vertices import SQUARE, AppTest, event
@@ -193,11 +195,45 @@ class ZoomAppTest(AppTest):
         self.app.on_pan(event(100, 100))  # a stray motion event
         self.assertEqual(self.app.view, View(4, 30, 40))
 
-    def test_reset_view(self):
+    def test_reset_view_puts_middle_of_paper_in_middle(self):
         self.app.view = View(5, 30, 40)
         self.app.reset_view()
-        self.assertEqual(self.app.view, View())
+        width, height = self.app.canvas_size()
+        self.assertEqual(self.app.view.level, 0)
+        self.assertEqual(
+            self.app.view.to_canvas(PAPER_WIDTH / 2, PAPER_HEIGHT / 2),
+            (width / 2, height / 2))
         self.assertEqual(self.app.zoom_label.cget("text"), "100%")
+
+    def test_zoomed_all_the_way_out_shows_only_paper(self):
+        # From the view the app starts with, on the canvas's starting size.
+        view = self.app.home_view(CANVAS_WIDTH, CANVAS_HEIGHT).zoomed(
+            MIN_ZOOM_LEVEL, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2)
+        self.assertEqual(view.level, MIN_ZOOM_LEVEL)
+        self.assertEqual(view.to_plane(0, 0), (0, 0))
+        self.assertEqual(view.to_plane(CANVAS_WIDTH, CANVAS_HEIGHT),
+                         (PAPER_WIDTH, PAPER_HEIGHT))
+
+    def test_creases_on_the_whole_paper(self):
+        # The perpendiculars run to the paper's edges, far off the canvas.
+        self.app.mode_var.set(FOLD_AND_CUT)
+        self.app.compute_skeleton()
+        points = [p for polyline, _ in self.app.perpendiculars
+                  for p in polyline]
+        self.assertEqual(max(x for x, _ in points), PAPER_WIDTH)
+        self.assertEqual(max(y for _, y in points), PAPER_HEIGHT)
+
+    def test_resizing_paper_recomputes_creases_shown(self):
+        self.app.mode_var.set(FOLD_AND_CUT)
+        self.app.compute_skeleton()
+        view = self.app.view
+        self.app.resize_paper(500, 400)
+        self.assertEqual(self.app.paper_size, (500, 400))
+        self.assertEqual(self.app.view, view)
+        points = [p for polyline, _ in self.app.perpendiculars
+                  for p in polyline]
+        self.assertEqual(max(x for x, _ in points), 500)
+        self.assertEqual(max(y for _, y in points), 400)
 
     def test_points_without_grid_rounded_to_pixels(self):
         self.app.grid_var.set(NO_GRID)
@@ -225,35 +261,41 @@ class ZoomAppTest(AppTest):
         self.assertIn([210 - r, 220 - r, 210 + r, 220 + r], ovals)
 
     def test_grey_off_paper_only_when_some_shows(self):
+        self.app.view = View(MIN_ZOOM_LEVEL)  # still all paper
         self.app.redraw()
         self.assertEqual(self.app.canvas.find_withtag("view"), ())
-        self.app.view = View(-4)
+        self.app.view = View(0, 10, 10)  # the paper's corner 10 pixels in
         self.app.redraw()
         self.assertNotEqual(self.app.canvas.find_withtag("view"), ())
 
-    def test_saves_paper_at_100_whatever_the_view(self):
+    def test_saves_what_the_canvas_shows(self):
         saved = []
 
         def save(canvas, _path, skip_tags=()):
             saved.append(canvas_shapes(canvas, skip_tags))
 
-        view = View(4, -50, 30)
-        self.app.view = view
-        with mock.patch("canvas_export.save", save):
-            self.app.save_paper("drawing.pdf")
+        # At 200%, with the canvas off the paper's top, and a polygon
+        # being drawn, with a line to the mouse.
+        self.app.view = View(4, -50, 30)
+        self.app.points = [(300, 300)]
+        self.app.hover = (320, 300)
+        self.app.redraw()
+        canvas = self.app.canvas
+        self.assertNotEqual(canvas.find_withtag("view"), ())
+        self.assertNotEqual(canvas.find_withtag("hover"), ())
+        with mock.patch("app.filedialog.asksaveasfilename",
+                        return_value="drawing.pdf"), \
+                mock.patch("canvas_export.save", save):
+            self.app.save()
+        # The square as the canvas shows it, without the grey off the paper.
         fills = [shape.points for shape in saved[0]
                  if shape.kind == "polygon" and shape.fill is not None
                  and shape.fill != (255, 255, 255)]
-        self.assertEqual(fills, [[(float(x), float(y)) for x, y in SQUARE]])
-        # Back to the view, drawn at 200%.
-        self.assertEqual(self.app.view, view)
-        canvas = self.app.canvas
-        self.assertEqual(
-            [canvas.coords(item) for item in canvas.find_all()
-             if canvas.type(item) == "polygon"
-             and canvas.itemcget(item, "fill") == FILL_COLOR],
-            [[150, 230, 350, 230, 350, 430, 150, 430]])
-
+        self.assertEqual(fills, [[(150, 230), (350, 230), (350, 430),
+                                  (150, 430)]])
+        # Nor the line to the mouse.
+        self.assertFalse(any(shape.dash for shape in saved[0]))
+        self.assertEqual(self.app.status.cget("text"), "Saved drawing.pdf")
 
 if __name__ == "__main__":
     unittest.main()

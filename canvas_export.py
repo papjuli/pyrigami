@@ -8,9 +8,9 @@ the canvas's size at PIXELS_PER_INCH, so that they print the same size:
 the PNG says its resolution for that.
 
 This draws the kinds of items the app draws: lines, polygons and ovals, with
-their colours, widths and numeric dash patterns. The canvas is the sheet of
-paper, so the file shows all of it, on the canvas's background colour, with
-a thin frame around it to show where the paper ends on the printed sheet.
+their colours, widths and numeric dash patterns. The file shows the whole
+canvas, as it is on the screen, on the canvas's background colour, with a
+thin frame around it to show where it ends on the printed sheet.
 """
 
 import io
