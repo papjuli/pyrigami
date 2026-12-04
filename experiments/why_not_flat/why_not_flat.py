@@ -179,7 +179,9 @@ def minimal_conflict(constraints, n_variables):
             """The constraints of a conflict among ks, or None, by size."""
             if solver.solve(assumptions=[selector[k] for k in ks]):
                 return None
-            return sorted((constraint_of[s] for s in solver.get_core()),
+            unsat_core = solver.get_core()
+            assert unsat_core is not None  # solve() failed under assumptions
+            return sorted((constraint_of[s] for s in unsat_core),
                           key=lambda k: constraints[k].size)
 
         if core(by_size) is None:
@@ -190,6 +192,7 @@ def minimal_conflict(constraints, n_variables):
             mid = (lo + hi) // 2
             lo, hi = (mid, hi) if core(by_size[mid:]) else (lo, mid)
         found = core(by_size[lo:])
+        assert found is not None  # by_size[lo:] conflicts
         # Drop the constraints one by one, smallest first, keeping those the
         # conflict needs. Those stay at the front, as each smaller core has
         # to contain them too.
@@ -292,6 +295,7 @@ def write_svg(path, conflict, faces, creases, polygons):
 
 
 def main():
+    assert __doc__ is not None
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("scene", nargs="?", default="random 5",
                         help="a scene in test_fold_and_cut.SCENES")

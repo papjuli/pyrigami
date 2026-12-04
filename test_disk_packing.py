@@ -46,8 +46,13 @@ def interior_problems(molecule):
     edges = Polygon(molecule.corners).boundary
     problems = kawasaki_problems([(a, b) for a, b, _ in molecule.creases],
                                  1000, 1000)
-    return [p for p in problems if edges.distance(Point(*map(
-        float, re.search(r"\((\S+), (\S+)\)", p).groups()))) > 0.5]
+    inside = []
+    for p in problems:
+        match = re.search(r"\((\S+), (\S+)\)", p)
+        assert match is not None
+        if edges.distance(Point(*map(float, match.groups()))) > 0.5:
+            inside.append(p)
+    return inside
 
 
 class ApolloniusTest(unittest.TestCase):
@@ -127,7 +132,7 @@ class MoleculeTest(unittest.TestCase):
                    corner(a, radii[0], b, radii[2], radii[3])]
         self.assertGreater(signed_area(corners), 0)
         molecule = Molecule(corners, radii)
-        self.assertIsNotNone(molecule.split)
+        assert molecule.split is not None
         s, i = molecule.split
         self.assertEqual(i % 2, 1)
         self.assertTrue(0 < s < 1)

@@ -247,7 +247,7 @@ class PolygonApp:
         self.against_default = set()  # skeleton pieces folding the other way
         # In the disk modes, the disk_packing.DiskMethod, and the mode it's
         # shown in.
-        self.disks = None
+        self.disks: disk_packing.DiskMethod | None = None
         self.disk_mode = None
         self.show_skeleton = False
         self.hover = None
@@ -747,6 +747,7 @@ class PolygonApp:
     def draw_disk_packing(self):
         """The regions outside the ribbons, with their disks, and the ribbons,
         as in Figure 17.15(c) of Geometric Folding Algorithms."""
+        assert self.disks is not None
         for region in self.disks.regions:
             self.draw_area(region.area, GAP_COLOR)
             for disk in region.disks:
@@ -761,6 +762,7 @@ class PolygonApp:
         self.draw_ribbons()
 
     def draw_ribbons(self):
+        assert self.disks is not None
         for ribbon in self.disks.ribbons:
             self.draw_area(ribbon, RIBBON_COLOR)
 
@@ -774,6 +776,7 @@ class PolygonApp:
     def draw_disk_creases(self):
         """In the disk packing mode, the triangles and quadrangles of touching
         disks, and otherwise, the creases of the disk-packing method."""
+        assert self.disks is not None
         if self.disk_mode == DISK_PACKING:
             for region in self.disks.regions:
                 for i, j in region.edges:
@@ -1142,10 +1145,10 @@ def keyhole(polygon):
     adds nothing, so the holes stay empty with either rule for filling.
     """
     polygon = orient(polygon)
-    outside = list(polygon.exterior.coords)
+    outside = [(x, y) for x, y, *_ in polygon.exterior.coords]
     points = list(outside)
     for hole in polygon.interiors:
-        points += list(hole.coords) + [outside[0]]
+        points += [(x, y) for x, y, *_ in hole.coords] + [outside[0]]
     return points
 
 

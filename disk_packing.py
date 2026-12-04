@@ -219,6 +219,7 @@ def sink_levels(molecule, eps):
     tiny creases, so this may halve a height a little above its top
     instead, which works just as well.
     """
+    levels = []
     for stretch in np.linspace(1, 1.5, 51):
         top = molecule.height * stretch
         steps = 2 ** sink_folds(top, eps)
@@ -484,6 +485,7 @@ def pack_region(rings):
         graph = PlaneGraph.from_edges(map(tuple, centres), sorted(edges))
         gaps, crowded = [], []
         for face in graph.faces[1:]:
+            assert face.outer is not None  # only the unbounded face lacks one
             cycles = [[graph.origin(h) for h in cycle]
                       for cycle in [face.outer] + face.holes]
             if not face.holes and any(set(cycles[0]) <= h for h in holes):

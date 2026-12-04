@@ -62,6 +62,7 @@ class PlaneGraphTest(unittest.TestCase):
                            + [((5, 0), (5, 4)), ((2, 2), (3, 3))])
         self.assertEqual(self.bounded_areas(graph), [100])
         inside = graph.faces[1]
+        assert inside.outer is not None
         # Five pieces of the sides, as the dangle splits one, and the dangle
         # both ways.
         self.assertEqual(len(inside.outer), 7)

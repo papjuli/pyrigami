@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from shapely import Polygon
 
 import fold_and_cut
-from polygon_skeleton import MOUNTAIN_VALLEY, compute_creases
+from app import MOUNTAIN_VALLEY, compute_creases
 from test_fold_and_cut import HEIGHT, WIDTH, random_polygon
 
 TIMEOUT = 60
@@ -31,8 +31,8 @@ SEEDS = [s for s in range(100, 300) if Polygon(random_polygon(s)).is_valid]
 
 def solve(seed):
     t0 = time.time()
-    _, _, folds, _ = compute_creases([random_polygon(seed)], MOUNTAIN_VALLEY,
-                                     WIDTH, HEIGHT)
+    folds = compute_creases([random_polygon(seed)], MOUNTAIN_VALLEY,
+                            WIDTH, HEIGHT).folds
     print(seed, "assigned" if folds is not None else "none",
           f"{time.time() - t0:.1f}s", flush=True)
 

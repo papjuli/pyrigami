@@ -57,12 +57,19 @@ class DashesTest(unittest.TestCase):
                           [(7, 0), (9, 0)]])
 
 
+def first_group(pattern, data, flags=0):
+    """The first group of the pattern's first match in data, which has one."""
+    match = re.search(pattern, data, flags)
+    assert match is not None
+    return match[1]
+
+
 class PdfTest(unittest.TestCase):
     def setUp(self):
         self.data = pdf(SHAPES, 200, 100)
 
     def test_cross_reference_table_points_at_objects(self):
-        xref = int(re.search(rb"startxref\n(\d+)", self.data)[1])
+        xref = int(first_group(rb"startxref\n(\d+)", self.data))
         self.assertTrue(self.data[xref:].startswith(b"xref\n0 5\n"))
         offsets = re.findall(rb"(\d{10}) 00000 n \n", self.data[xref:])
         self.assertEqual(len(offsets), 4)
@@ -76,7 +83,7 @@ class PdfTest(unittest.TestCase):
                       .encode(), self.data)
 
     def test_content_draws_the_shapes(self):
-        stream = re.search(rb"stream\n(.*)\nendstream", self.data, re.S)[1]
+        stream = first_group(rb"stream\n(.*)\nendstream", self.data, re.S)
         content = zlib.decompress(stream).decode()
         self.assertEqual(content.count("f*"), 3)  # the polygons and the dot
         self.assertIn("[10 10] 0 d", content)  # the dashed line

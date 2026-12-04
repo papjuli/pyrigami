@@ -133,6 +133,7 @@ def find_corridors(perpendiculars, bounds):
     # The bounded faces are the corridors; the unbounded one is off the box.
     corridors = []
     for f, face in enumerate(graph.faces[1:], start=1):
+        assert face.outer is not None  # only the unbounded face lacks one
         cycles = [face.outer] + face.holes
         neighbours = {graph.face_of[h ^ 1] - 1 for cycle in cycles
                       for h in cycle

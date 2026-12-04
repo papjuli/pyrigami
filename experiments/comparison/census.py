@@ -20,7 +20,7 @@ from shapely import Polygon
 
 import fold_and_cut
 from fold_check import folding_problems
-from polygon_skeleton import FOLD_AND_CUT, compute_creases
+from app import FOLD_AND_CUT, compute_creases
 from test_fold_and_cut import HEIGHT, WIDTH, random_polygon
 
 fold_and_cut.MAX_BOUNCES = 5000
@@ -33,8 +33,9 @@ unfinished, long, broken, longest_all, start = [], [], [], [], time.time()
 for seed in SEEDS:
     t0 = time.time()
     polygons = [random_polygon(seed)]
-    skeleton, perps, _, errors = compute_creases(polygons, FOLD_AND_CUT,
-                                                 WIDTH, HEIGHT)
+    creases = compute_creases(polygons, FOLD_AND_CUT, WIDTH, HEIGHT)
+    skeleton, perps = creases.skeleton, creases.perpendiculars
+    errors = creases.errors
     if errors:
         print(seed, "cgal-error", flush=True)
         continue

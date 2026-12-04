@@ -163,9 +163,11 @@ class RightClickMenuTest(AppTest):
         menu = self.app.menu
         if not self.app.fill_menu(x, y):
             return None
+        last = menu.index(tk.END)
+        assert last is not None  # the menu has entries
         return [(menu.entrycget(i, "label"),
                  menu.entrycget(i, "state") != tk.DISABLED)
-                for i in range(menu.index(tk.END) + 1)]
+                for i in range(last + 1)]
 
     def choose(self, x, y, label):
         """Right-click (x, y) and choose the menu entry with that label."""

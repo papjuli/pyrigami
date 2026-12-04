@@ -119,7 +119,7 @@ class PlaneGraph:
             self.next.append(around[self.origin(back)][position[back] - 1])
 
         cycles = []
-        cycle_of = [None] * n
+        cycle_of: list[int | None] = [None] * n
         for start in range(n):
             if cycle_of[start] is None:
                 cycle, h = [], start
@@ -156,7 +156,8 @@ class PlaneGraph:
                 (o for o in smallest_first
                  if component(self.origin(cycles[o][0])) != here
                  and point_in_polygon(points[k][0], points[o])), None)
-            holes[face_index.get(around_it, 0)].append(cycle)
+            holes[0 if around_it is None else face_index[around_it]].append(
+                cycle)
         self.faces = [Face(None, holes[0])] + [
             Face(cycles[k], holes[face_index[k]]) for k in outers]
 

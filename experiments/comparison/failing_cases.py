@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import fold_and_cut
 import mountain_valley
 from fold_check import folding_problems, kawasaki_problems
-from polygon_skeleton import FOLD_AND_CUT, compute_creases
+from app import FOLD_AND_CUT, compute_creases
 from test_fold_and_cut import HEIGHT, SCENES, WIDTH, random_polygon
 
 fold_and_cut.MAX_BOUNCES = 5000
@@ -29,9 +29,9 @@ CASES.update({f"seed {s}": [random_polygon(s)]
               for s in (105, 143, 200, 228, 258, 269)})
 
 for name, polygons in CASES.items():
-    skeleton, perps, _, _ = compute_creases(polygons, FOLD_AND_CUT,
-                                            WIDTH, HEIGHT)
-    perps = [p for p, _ in perps]
+    result = compute_creases(polygons, FOLD_AND_CUT, WIDTH, HEIGHT)
+    skeleton = result.skeleton
+    perps = [p for p, _ in result.perpendiculars]
     creases = skeleton + perps
     folds = not folding_problems(polygons, creases, WIDTH, HEIGHT)
     unsat = mountain_valley.assign(polygons, creases, {}, WIDTH, HEIGHT) is None
