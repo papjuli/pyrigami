@@ -21,11 +21,11 @@ well.
 import math
 
 import numpy as np
-from shapely import LineString, Point, box, get_parts, unary_union
+from shapely import (LineString, Point, box, distance, get_coordinates,
+                     get_parts, points, unary_union)
 
-from folded_state import GRID, TOL, fold_paper
+from folded_state import GRID, SHORT, TOL, fold_paper, sources
 
-SHORT = 1e-4  # shorter crease pieces are noding noise
 ANGLE_TOL = 1e-4
 
 
@@ -45,9 +45,10 @@ def folding_problems(polygons, creases, width, height):
                         "crease edge(s) land in different places")
 
     # Fit a line to where the cut edges land.
-    vertices = [(i, p, cuts.distance(Point(p)) < TOL)
-                for i, face in enumerate(faces) if i in placement
-                for p in face.exterior.coords[:-1]]
+    corners = [(i, p) for i, face in enumerate(faces) if i in placement
+               for p in face.exterior.coords[:-1]]
+    cut = distance(cuts, points([p for _, p in corners])) < TOL
+    vertices = [(i, p, bool(c)) for (i, p), c in zip(corners, cut)]
     landed = {(i, p): (placement[i] @ (p[0], p[1], 1))[:2]
               for i, p, _ in vertices}
     on_cut = np.array([landed[i, p] for i, p, cut in vertices if cut])
@@ -78,22 +79,25 @@ def folding_problems(polygons, creases, width, height):
 def kawasaki_problems(creases, width, height):
     """Check Kawasaki's condition at the crease vertices inside the paper."""
     paper = box(0, 0, width, height)
-    inside = box(TOL, TOL, width - TOL, height - TOL)
-    lines = unary_union([s.intersection(paper) for s in crease_segments(creases)],
+    segments = crease_segments(creases)
+    lines = unary_union([s.intersection(paper) for s in segments],
                         grid_size=GRID)
+    # The pieces between the vertices, as (a, b) pairs.
+    coords, part = get_coordinates(get_parts(lines), return_index=True)
+    same = part[1:] == part[:-1]
+    pieces = np.stack([coords[:-1][same], coords[1:][same]], axis=1)
+    pieces = pieces[np.hypot(*(pieces[:, 1] - pieces[:, 0]).T) >= SHORT]
+    d = piece_directions(pieces, segments)
+    leaving = np.concatenate([d, -d])
+    angles = np.round(np.arctan2(leaving[:, 1], leaving[:, 0]), 6)
+    vertices = np.round(np.concatenate([pieces[:, 0], pieces[:, 1]]), 4)
     directions = {}  # vertex -> directions of the creases leaving it
-    for line in get_parts(lines):
-        for a, b in zip(line.coords, line.coords[1:]):
-            if math.dist(a, b) < SHORT:
-                continue
-            for p, q in ((a, b), (b, a)):
-                vertex = (round(p[0], 4), round(p[1], 4))
-                angle = math.atan2(q[1] - p[1], q[0] - p[0])
-                directions.setdefault(vertex, set()).add(round(angle, 6))
+    for vertex, angle in zip(map(tuple, vertices.tolist()), angles.tolist()):
+        directions.setdefault(vertex, set()).add(angle)
 
     problems = []
     for (x, y), angles in directions.items():
-        if not inside.contains(Point(x, y)):
+        if not (TOL < x < width - TOL and TOL < y < height - TOL):
             continue
         angles = sorted(angles)
         n = len(angles)
@@ -161,3 +165,25 @@ def folds_flat(creases):
 def crease_segments(creases):
     return [LineString(pair) for crease in creases
             for pair in zip(crease, crease[1:])]
+
+
+def piece_directions(pieces, segments):
+    """The direction of each piece of the noded creases, given as (a, b)
+    pairs or an n x 2 x 2 array, as unit vectors (dx, dy) from a to b, in an
+    n x 2 array.
+
+    Noding moves the pieces' ends onto the grid, which makes the directions
+    of short pieces imprecise. So, as folded_state.fold_paper() does, this
+    takes the direction of the longest crease segment, a LineString in
+    segments, that the piece is part of.
+    """
+    pieces = np.asarray(pieces, dtype=float).reshape(-1, 2, 2)
+    if len(pieces) == 0:
+        return np.empty((0, 2))
+    own = pieces[:, 1] - pieces[:, 0]
+    k = sources(pieces, segments)
+    ends = get_coordinates(segments).reshape(-1, 2, 2)[k]
+    u = ends[:, 1] - ends[:, 0]
+    u[(u * own).sum(axis=1) < 0] *= -1
+    d = np.where((k >= 0)[:, None], u, own)
+    return d / np.hypot(d[:, 0], d[:, 1])[:, None]
