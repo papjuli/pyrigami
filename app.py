@@ -21,6 +21,13 @@ inside of holes), or of both; the crease pattern without its folds; and its
 corridors, the regions the perpendiculars cut the plane into, on which the
 book builds its proof that the creases fold flat (see corridors.py).
 
+Two more modes show the disk-packing method of Bern, Demaine, Eppstein and
+Hayes (see disk_packing.py), which works for every shape, but makes many
+more creases, and needs the polygons inside the paper. The disk packing
+mode shows the ribbons around the polygons and the disks packed around
+them, with the triangles and quadrangles they make. The disk-method creases
+mode shows all the creases, but not yet which way they fold.
+
 Dragging a closed polygon's vertex moves it. Pressing on one of its edges
 adds a vertex there, at the nearest grid point, which drags the same way.
 Right-clicking a polygon, on its edge or inside it, opens a menu to remove
@@ -50,9 +57,11 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from typing import NamedTuple
 
-from shapely import Polygon, box
+from shapely import Point, Polygon, box, get_parts
+from shapely.geometry.polygon import orient
 
 import canvas_export
+import disk_packing
 import fold_and_cut
 import mountain_valley
 from corridors import find_corridors
@@ -96,6 +105,25 @@ FULL = "full skeleton"
 FOLD_AND_CUT = "fold-and-cut creases"
 CORRIDORS = "corridors"
 MOUNTAIN_VALLEY = "mountain/valley folds"
+DISK_PACKING = "disk packing"
+DISK_CREASES = "disk-method creases"
+DISK_MODES = (DISK_PACKING, DISK_CREASES)
+
+# The disk-packing method's colours, as in the book's figures: the gaps
+# between the disks yellow, the disks blue and the ribbons pink.
+GAP_COLOR = "#fbf1bf"
+DISK_COLOR = "#bcd0ea"
+DISK_OUTLINE = "#7f9cc4"
+RIBBON_COLOR = "#f5c4d0"
+MOLECULE_EDGE_COLOR = "#e2553a"
+# The colours of its kinds of creases, drawn in this order.
+DISK_CREASE_COLORS = {
+    disk_packing.SINK: "#d9d3f1",
+    disk_packing.EDGE: "#555",
+    disk_packing.PERPENDICULAR: "#2a9d55",
+    disk_packing.ACTIVE_PATH: "#d23",
+    disk_packing.BISECTOR: "#d23",
+}
 
 # Fill colours for the corridors: cool ones for linear corridors, warm ones
 # for circular corridors.
@@ -130,7 +158,8 @@ class PolygonApp:
         self.mode_var = tk.StringVar(value=INSIDE)
         mode_box = ttk.Combobox(toolbar, textvariable=self.mode_var,
                                 values=(INSIDE, OUTSIDE, FULL, FOLD_AND_CUT,
-                                        CORRIDORS, MOUNTAIN_VALLEY),
+                                        CORRIDORS, MOUNTAIN_VALLEY,
+                                        *DISK_MODES),
                                 state="readonly", width=20)
         mode_box.pack(side=tk.LEFT, padx=4, pady=4)
         mode_box.bind("<<ComboboxSelected>>", self.on_mode_change)
@@ -213,6 +242,10 @@ class PolygonApp:
         self.corridors = []
         self.unfolded = []  # parts of perpendiculars the folds leave unfolded
         self.against_default = set()  # skeleton pieces folding the other way
+        # In the disk modes, the disk_packing.DiskMethod, and the mode it's
+        # shown in.
+        self.disks = None
+        self.disk_mode = None
         self.show_skeleton = False
         self.hover = None
         self.drag_target = None
@@ -610,6 +643,7 @@ class PolygonApp:
         self.corridors = []
         self.unfolded = []
         self.against_default = set()
+        self.disks = None
         self.show_skeleton = False
 
     def save(self, _event=None):
@@ -642,8 +676,12 @@ class PolygonApp:
         self.canvas.delete("all")
         if self.corridors:
             self.draw_corridors()
+        elif self.disks and self.disk_mode == DISK_PACKING:
+            self.draw_disk_packing()
         else:
             self.draw_fill()
+            if self.disks:
+                self.draw_ribbons()
         self.draw_grid()
         self.draw_off_paper()
         self.draw_polygon()
@@ -703,6 +741,48 @@ class PolygonApp:
         for corridor, color in outside_in:
             self.canvas.create_polygon(corridor.rings[0], fill=color, outline="")
 
+    def draw_disk_packing(self):
+        """The regions outside the ribbons, with their disks, and the ribbons,
+        as in Figure 17.15(c) of Geometric Folding Algorithms."""
+        for region in self.disks.regions:
+            self.draw_area(region.area, GAP_COLOR)
+            for disk in region.disks:
+                # Only the part of a disk along an edge inside the region.
+                shape = Point(disk.centre).buffer(disk.radius).intersection(
+                    region.area)
+                for part in get_parts(shape):
+                    if part.geom_type == "Polygon":
+                        self.canvas.create_polygon(
+                            list(part.exterior.coords), fill=DISK_COLOR,
+                            outline=DISK_OUTLINE)
+        self.draw_ribbons()
+
+    def draw_ribbons(self):
+        for ribbon in self.disks.ribbons:
+            self.draw_area(ribbon, RIBBON_COLOR)
+
+    def draw_area(self, area, color):
+        """Fill a shapely polygon or multipolygon, which may have holes."""
+        for part in get_parts(area):
+            if part.geom_type == "Polygon" and not part.is_empty:
+                self.canvas.create_polygon(keyhole(part), fill=color,
+                                           outline="")
+
+    def draw_disk_creases(self):
+        """In the disk packing mode, the triangles and quadrangles of touching
+        disks, and otherwise, the creases of the disk-packing method."""
+        if self.disk_mode == DISK_PACKING:
+            for region in self.disks.regions:
+                for i, j in region.edges:
+                    self.canvas.create_line(region.disks[i].centre,
+                                            region.disks[j].centre,
+                                            fill=MOLECULE_EDGE_COLOR)
+            return
+        for kind, color in DISK_CREASE_COLORS.items():
+            for polyline, crease_kind in self.disks.creases:
+                if crease_kind == kind:
+                    self.canvas.create_line(polyline, fill=color)
+
     def draw_grid(self):
         """Draw the grid on the paper, where it's on the canvas.
 
@@ -750,6 +830,9 @@ class PolygonApp:
                                     fill=color, outline="")
 
     def draw_skeleton(self):
+        if self.disks:
+            self.draw_disk_creases()
+            return
         if self.folds:
             for polyline in self.unfolded:
                 self.canvas.create_line(polyline, fill="#999", dash=(4, 3))
@@ -780,7 +863,11 @@ class PolygonApp:
             return
         self.show_skeleton = True
 
+        mode = self.mode_var.get()
         problem = find_polygon_problem(self.polygons)
+        if not problem and mode in DISK_MODES:
+            problem = disk_packing.disk_method_problem(self.polygons,
+                                                       *self.paper_size)
         if problem:
             self.skeleton_edges = []
             self.perpendiculars = []
@@ -788,6 +875,7 @@ class PolygonApp:
             self.corridors = []
             self.unfolded = []
             self.against_default = set()
+            self.disks = None
             if silent:
                 self.set_status(f"Can't compute skeleton: {problem}")
             else:
@@ -795,7 +883,10 @@ class PolygonApp:
             self.redraw()
             return
 
-        mode = self.mode_var.get()
+        if mode in DISK_MODES:
+            self.compute_disk_method(mode, silent)
+            return
+        self.disks = None
         creases = compute_creases(self.polygons, mode, *self.paper_size)
         self.skeleton_edges = creases.skeleton
         self.perpendiculars = creases.perpendiculars
@@ -852,6 +943,54 @@ class PolygonApp:
         else:
             self.set_status(
                 f"{mode.capitalize()} of {len(self.polygons)} polygon(s)."
+            )
+        self.redraw()
+
+    def compute_disk_method(self, mode, silent):
+        """Compute the disk-packing method's creases, to show in the given
+        mode (see disk_packing.py)."""
+        self.skeleton_edges = []
+        self.perpendiculars = []
+        self.folds = []
+        self.corridors = []
+        self.unfolded = []
+        self.against_default = set()
+        self.disk_mode = mode
+        try:
+            self.disks = disk_packing.disk_method(self.polygons,
+                                                  *self.paper_size)
+        except RuntimeError as e:
+            self.disks = None
+            if silent:
+                self.set_status(f"Disk packing error: {e}")
+            else:
+                messagebox.showerror("Disk packing error",
+                                     f"Could not pack the disks:\n{e}")
+            self.redraw()
+            return
+        regions = self.disks.regions
+        molecules = [m for region in regions for m in region.molecules]
+        triangles = sum(len(m.corners) == 3 for m in molecules)
+        if mode == DISK_PACKING:
+            self.set_status(
+                f"{sum(len(region.disks) for region in regions)} disks pack "
+                f"the paper around ribbons {2 * self.disks.eps:.2g} wide, "
+                f"making {triangles} triangles and "
+                f"{len(molecules) - triangles} quadrangles."
+            )
+        else:
+            folds = max((round(math.log2(len(levels) + 1))
+                         for region in regions for levels in region.sink_levels),
+                        default=0)
+            nested = self.disks.depth - 1
+            self.set_status(
+                f"{len(self.disks.creases)} creases cut out "
+                f"{len(self.polygons)} polygon(s): bisectors (red), "
+                f"perpendiculars (green) and molecule edges (grey), with the "
+                f"molecules sink-folded up to {folds} times (purple)"
+                + (f", and {nested} fold(s) bringing the nested polygons' "
+                   "edges onto one line" if nested else "")
+                + ". Mountain and valley aren't worked out for this method."
             )
         self.redraw()
 
@@ -981,6 +1120,22 @@ def grid_lines(grid, x0, y0, x1, y1):
                 + [(k * GRID_SIZE - y0 * run, y0, k * GRID_SIZE - y1 * run, y1)
                    for k in indices(x0 + y0 * run, x1 + y1 * run, GRID_SIZE)])
     return []
+
+
+def keyhole(polygon):
+    """The points of a polygon with holes as a single ring, for Tk's canvas,
+    which can't draw holes.
+
+    The ring goes around the outside, and then from its start to each hole,
+    around the hole the other way, and back. The way to each hole and back
+    adds nothing, so the holes stay empty with either rule for filling.
+    """
+    polygon = orient(polygon)
+    outside = list(polygon.exterior.coords)
+    points = list(outside)
+    for hole in polygon.interiors:
+        points += list(hole.coords) + [outside[0]]
+    return points
 
 
 def corridor_colors(corridors):

@@ -85,6 +85,26 @@ class PlaneGraph:
                 labels[k] for k in near
                 if sources[k].distance(a) < tol and sources[k].distance(b) < tol))
 
+        self.find_faces()
+
+    @classmethod
+    def from_edges(cls, vertices, edges, grid=GRID):
+        """The graph with the given vertices, (x, y) points, and edges, (i, j)
+        pairs of vertex indices, which must only meet at their ends.
+
+        Unlike the constructor, this doesn't node anything, so the vertices
+        stay where they are. The edges have no labels.
+        """
+        graph = cls.__new__(cls)
+        graph.grid = grid
+        graph.vertices = list(vertices)
+        graph.edges = list(edges)
+        graph.labels = [frozenset()] * len(graph.edges)
+        graph.find_faces()
+        return graph
+
+    def find_faces(self):
+        """Work out next, faces and face_of from the vertices and edges."""
         n = 2 * len(self.edges)
         around = [[] for _ in self.vertices]  # the half-edges leaving each one
         for h in range(n):
