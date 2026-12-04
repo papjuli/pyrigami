@@ -10,7 +10,8 @@ import unittest
 from fractions import Fraction
 
 from app import (GRID_SIZE, NO_GRID, SQUARE_GRID, TRIANGLE_GRID,
-                 TRIANGLE_ROW_HEIGHT, snap_to_grid)
+                 TRIANGLE_ROW_HEIGHT, VERTICAL_TRIANGLE_GRID, grid_lines,
+                 snap_to_grid)
 
 
 class TriangleGridTest(unittest.TestCase):
@@ -42,6 +43,26 @@ class TriangleGridTest(unittest.TestCase):
                                                 for s in (p, q, r)]
                 self.assertEqual((qx - px) * (ry - py) - (rx - px) * (qy - py),
                                  0)
+
+
+class VerticalTriangleGridTest(unittest.TestCase):
+    def test_is_the_triangle_grid_turned(self):
+        rng = random.Random(1)
+        for _ in range(500):
+            x, y = rng.uniform(0, 900), rng.uniform(0, 650)
+            a, b = snap_to_grid(x, y, VERTICAL_TRIANGLE_GRID)
+            self.assertEqual((b, a), snap_to_grid(y, x, TRIANGLE_GRID))
+
+    def test_points_in_a_column_are_vertical(self):
+        a = snap_to_grid(0, 0, VERTICAL_TRIANGLE_GRID)
+        b = snap_to_grid(0, GRID_SIZE, VERTICAL_TRIANGLE_GRID)
+        self.assertEqual(a[0], b[0])
+        self.assertEqual(b[1] - a[1], GRID_SIZE)
+
+    def test_has_vertical_lines(self):
+        lines = grid_lines(VERTICAL_TRIANGLE_GRID, 0, 0, 100, 100)
+        self.assertTrue(any(x1 == x2 for x1, _, x2, _ in lines))
+        self.assertTrue(any(y1 != y2 and x1 != x2 for x1, y1, x2, y2 in lines))
 
 
 class OtherGridsTest(unittest.TestCase):

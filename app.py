@@ -132,6 +132,8 @@ CIRCULAR_COLORS = ("#f4b183", "#f9d38c", "#ea9999")
 
 SQUARE_GRID = "square"
 TRIANGLE_GRID = "triangle"
+# The triangle grid turned a quarter turn, so that one direction is vertical.
+VERTICAL_TRIANGLE_GRID = "triangle (vertical)"
 NO_GRID = "none"
 
 # The file types to save the drawing as, by their names in the save dialog.
@@ -149,8 +151,9 @@ class PolygonApp:
         ttk.Label(toolbar, text="Grid:").pack(side=tk.LEFT, padx=(4, 0))
         self.grid_var = tk.StringVar(value=SQUARE_GRID)
         grid_box = ttk.Combobox(toolbar, textvariable=self.grid_var,
-                                values=(SQUARE_GRID, TRIANGLE_GRID, NO_GRID),
-                                state="readonly", width=8)
+                                values=(SQUARE_GRID, TRIANGLE_GRID,
+                                        VERTICAL_TRIANGLE_GRID, NO_GRID),
+                                state="readonly", width=16)
         grid_box.pack(side=tk.LEFT, padx=4, pady=4)
         grid_box.bind("<<ComboboxSelected>>", lambda _event: self.redraw())
 
@@ -1036,8 +1039,12 @@ def snap_to_grid(x, y, grid):
 
     The triangle grid's points are the corners of equilateral triangles with
     horizontal bases: rows TRIANGLE_ROW_HEIGHT apart, with every other row shifted
-    sideways by half a GRID_SIZE.
+    sideways by half a GRID_SIZE. The vertical triangle grid is the same with
+    x and y swapped: columns instead of rows.
     """
+    if grid == VERTICAL_TRIANGLE_GRID:
+        y, x = snap_to_grid(y, x, TRIANGLE_GRID)
+        return (x, y)
     if grid == SQUARE_GRID:
         return (round(x / GRID_SIZE) * GRID_SIZE,
                 round(y / GRID_SIZE) * GRID_SIZE)
@@ -1107,6 +1114,10 @@ def grid_lines(grid, x0, y0, x1, y1):
                  for x in indices(x0, x1, GRID_SIZE)]
                 + [(x0, y * GRID_SIZE, x1, y * GRID_SIZE)
                    for y in indices(y0, y1, GRID_SIZE)])
+    if grid == VERTICAL_TRIANGLE_GRID:
+        # The triangle grid with x and y swapped.
+        return [(b, a, d, c)
+                for a, b, c, d in grid_lines(TRIANGLE_GRID, y0, x0, y1, x1)]
     if grid == TRIANGLE_GRID:
         # Besides the rows, the triangle sides run at 60 degrees to them in
         # both directions, through the points of row 0, at x = k * GRID_SIZE.
