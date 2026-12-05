@@ -4,9 +4,15 @@ for G_1 = K_4(u, A, B, C) union triangle(u, P, Q)!
 Also check why seed=0 hit border!
 """
 import math
+import sys
+from pathlib import Path
+
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 from test_connected_6v import build_connected_6vertex, trace_ray, unit, unit_left_normal, line_intersect
-from fold_and_cut import SKELETON, CUT, BORDER
+from src.fold_and_cut import SKELETON, CUT, BORDER
 
 
 def check_uA_return_map(seed, R=1000.0):

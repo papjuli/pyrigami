@@ -4,9 +4,15 @@
 3. Test the 7-vertex CONNECTED graph: wheel W_k + small triangle uPQ sharing hub u!
 """
 import math
+import sys
+from pathlib import Path
+
 import numpy as np
-from geometry import skeleton_arcs
-from fold_and_cut import SKELETON, CUT, BORDER, node_perpendiculars
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from src.geometry import skeleton_arcs
+from src.fold_and_cut import SKELETON, CUT, BORDER, node_perpendiculars
 
 
 def test_k3_closer():

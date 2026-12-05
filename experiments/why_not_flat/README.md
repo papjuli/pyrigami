@@ -1,6 +1,6 @@
 # Why `random 5` doesn't fold flat
 
-`random 5` is the one test scene (in `test_fold_and_cut.py`) whose crease
+`random 5` is the one test scene (in `src/test_fold_and_cut.py`) whose crease
 pattern gets no mountain/valley folds from `mountain_valley.assign()`. The
 scripts in this folder look into why. The results were produced on commit
 2438dc1 and are in the `.out` files next to the scripts.
@@ -39,5 +39,5 @@ breaks the fold checks. Leaving out two of the three at a node keeps them in
 
 So `random 5` needs the code to choose which perpendiculars to leave
 unfolded, not other creases. The app now does this as the book does, by
-hanging the shadow tree (see `shadow_tree.py`); the scripts here still fold
+hanging the shadow tree (see `src/shadow_tree.py`); the scripts here still fold
 every crease, with `compute_creases(..., fold_every_crease=True)`.

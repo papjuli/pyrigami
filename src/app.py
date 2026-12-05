@@ -60,15 +60,15 @@ from typing import NamedTuple
 from shapely import Point, Polygon, box, get_parts
 from shapely.geometry.polygon import orient
 
-import canvas_export
-import disk_packing
-import fold_and_cut
-import mountain_valley
-from corridors import find_corridors
-from geometry import (find_polygon_problem, group_holes, nesting_depths,
-                      outside_frame, plane_bounds, point_in_polygon,
-                      signed_area, skeleton_arcs)
-from shadow_tree import hangings, split_perpendiculars
+from . import canvas_export
+from . import disk_packing
+from . import fold_and_cut
+from . import mountain_valley
+from .corridors import find_corridors
+from .geometry import (find_polygon_problem, group_holes, nesting_depths,
+                       outside_frame, plane_bounds, point_in_polygon,
+                       signed_area, skeleton_arcs)
+from .shadow_tree import hangings, split_perpendiculars
 
 GRID_SIZE = 20  # spacing of the grid points, on both grids
 # The triangle grid's row spacing, GRID_SIZE * sqrt(3) / 2, rounded to a
@@ -1285,9 +1285,3 @@ def find_folds(polygons, skeleton, perpendiculars, corridors, defaults,
         return mountain_valley.assign(polygons, skeleton + folded, defaults,
                                       width, height), unfolded
     return folds, []
-
-
-if __name__ == "__main__":
-    root = tk.Tk()
-    PolygonApp(root)
-    root.mainloop()

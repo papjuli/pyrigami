@@ -9,7 +9,8 @@ each constraint in that set against the folded faces directly, so that a bug
 in how the solver sets up its constraints would show up as a mismatch.
 Optionally, it draws the faces and creases involved as an SVG.
 
-Run from the repository root, with the name of a scene in test_fold_and_cut.py:
+Run from the repository root, with the name of a scene in
+src/test_fold_and_cut.py:
 
     python experiments/why_not_flat/why_not_flat.py "random 5" --svg conflict.svg
 """
@@ -29,12 +30,12 @@ from pysat.solvers import Solver
 from shapely import LineString, STRtree, get_parts, polygonize, unary_union
 from shapely.affinity import affine_transform
 
-import mountain_valley
-from app import MOUNTAIN_VALLEY, compute_creases
-from folded_state import GRID, TOL, fold_paper
-from mountain_valley import (INSET, MIN_AREA, MIN_CROSSING, MIN_OVERLAP,
-                             folded_line, matrix_params)
-from test_fold_and_cut import HEIGHT, SCENES, WIDTH
+from src import mountain_valley
+from src.app import MOUNTAIN_VALLEY, compute_creases
+from src.folded_state import GRID, TOL, fold_paper
+from src.mountain_valley import (INSET, MIN_AREA, MIN_CROSSING, MIN_OVERLAP,
+                                 folded_line, matrix_params)
+from src.test_fold_and_cut import HEIGHT, SCENES, WIDTH
 
 TRANSITIVITY = "transitivity"
 TACO_TORTILLA = "taco-tortilla"
@@ -324,7 +325,7 @@ def main():
     ours = sorted(sorted(c) for con in constraints for c in con.clauses)
     if wcnf is None or ours != sorted(sorted(c) for c in wcnf.hard):
         sys.exit("The rebuilt constraints differ from assign()'s: update "
-                 "build_constraints() to match mountain_valley.py.")
+                 "build_constraints() to match src/mountain_valley.py.")
     print(f"{len(faces)} faces, {len(constraints)} hard constraints, the same "
           "as assign()'s.")
 

@@ -24,7 +24,7 @@ import numpy as np
 from shapely import (LineString, Point, box, distance, get_coordinates,
                      get_parts, points, unary_union)
 
-from folded_state import GRID, SHORT, TOL, fold_paper, sources
+from .folded_state import GRID, SHORT, TOL, fold_paper, sources
 
 ANGLE_TOL = 1e-4
 

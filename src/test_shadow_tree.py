@@ -8,10 +8,10 @@ Run with: python -m unittest
 import math
 import unittest
 
-from app import CORRIDORS, compute_creases
-from corridors import find_corridors
-from shadow_tree import hangings, shadow_tree, split_perpendiculars
-from test_fold_and_cut import HEIGHT, SCENES, WIDTH
+from .app import CORRIDORS, compute_creases
+from .corridors import find_corridors
+from .shadow_tree import hangings, shadow_tree, split_perpendiculars
+from .test_fold_and_cut import HEIGHT, SCENES, WIDTH
 
 PAPER = (0, 0, WIDTH, HEIGHT)
 

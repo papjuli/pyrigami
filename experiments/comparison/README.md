@@ -87,7 +87,7 @@ The census uses 200 polygons from the tests' `random_polygon`, seeds 100 to
 
 ## Possible next steps
 
-- Raise `MAX_BOUNCES` in `fold_and_cut.py` to about 5000.
+- Raise `MAX_BOUNCES` in `src/fold_and_cut.py` to about 5000.
 - Let the solver choose which perpendiculars to fold. This is the real fix for
   finding 2, but a bigger change, because leaving a perpendicular out changes
   where faces land.

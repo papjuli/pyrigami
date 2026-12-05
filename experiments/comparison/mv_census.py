@@ -20,9 +20,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from shapely import Polygon
 
-import fold_and_cut
-from app import MOUNTAIN_VALLEY, compute_creases
-from test_fold_and_cut import HEIGHT, WIDTH, random_polygon
+from src import fold_and_cut
+from src.app import MOUNTAIN_VALLEY, compute_creases
+from src.test_fold_and_cut import HEIGHT, WIDTH, random_polygon
 
 TIMEOUT = 60
 fold_and_cut.MAX_BOUNCES = 5000  # as in census.py, so that all of them finish

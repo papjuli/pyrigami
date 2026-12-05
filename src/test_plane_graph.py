@@ -7,7 +7,7 @@ Run with: python -m unittest
 import random
 import unittest
 
-from plane_graph import PlaneGraph
+from .plane_graph import PlaneGraph
 
 
 def square(x0, y0, x1, y1):

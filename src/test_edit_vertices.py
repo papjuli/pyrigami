@@ -10,7 +10,7 @@ import tkinter as tk
 import unittest
 from types import SimpleNamespace
 
-from app import EDGE_RADIUS, PolygonApp, View, nearest_edge, polygon_at
+from .app import EDGE_RADIUS, PolygonApp, View, nearest_edge, polygon_at
 
 SQUARE = [(100, 100), (200, 100), (200, 200), (100, 200)]
 PENTAGON = [(100, 100), (140, 60), (200, 100), (200, 200), (100, 200)]

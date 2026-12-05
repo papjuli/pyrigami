@@ -3,9 +3,15 @@ Test whether a plane graph with a degree-4 (or degree-3) vertex u and a small
 hole H inside one incident face traps dense perpendiculars on an OPEN set of embeddings!
 """
 import math
+import sys
+from pathlib import Path
+
 import numpy as np
-from geometry import skeleton_arcs
-from fold_and_cut import SKELETON, CUT, BORDER, node_perpendiculars
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from src.geometry import skeleton_arcs
+from src.fold_and_cut import SKELETON, CUT, BORDER, node_perpendiculars
 
 
 def build_wheel_plus_hole(u, outer_pts, H, extra_holes=None):

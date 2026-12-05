@@ -12,12 +12,12 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from app import (CANVAS_HEIGHT, CANVAS_WIDTH, FOLD_AND_CUT, GRID_SIZE,
-                 MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL, NO_GRID, PAPER_HEIGHT,
-                 PAPER_WIDTH, POINT_RADIUS, SQUARE_GRID, TRIANGLE_GRID,
-                 TRIANGLE_ROW_HEIGHT, View, grid_lines)
-from canvas_export import canvas_shapes
-from test_edit_vertices import SQUARE, AppTest, event
+from .app import (CANVAS_HEIGHT, CANVAS_WIDTH, FOLD_AND_CUT, GRID_SIZE,
+                  MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL, NO_GRID, PAPER_HEIGHT,
+                  PAPER_WIDTH, POINT_RADIUS, SQUARE_GRID, TRIANGLE_GRID,
+                  TRIANGLE_ROW_HEIGHT, View, grid_lines)
+from .canvas_export import canvas_shapes
+from .test_edit_vertices import SQUARE, AppTest, event
 
 
 class ViewTest(unittest.TestCase):
@@ -283,9 +283,9 @@ class ZoomAppTest(AppTest):
         canvas = self.app.canvas
         self.assertNotEqual(canvas.find_withtag("view"), ())
         self.assertNotEqual(canvas.find_withtag("hover"), ())
-        with mock.patch("app.filedialog.asksaveasfilename",
+        with mock.patch("src.app.filedialog.asksaveasfilename",
                         return_value="drawing.pdf"), \
-                mock.patch("canvas_export.save", save):
+                mock.patch("src.canvas_export.save", save):
             self.app.save()
         # The square as the canvas shows it, without the grey off the paper.
         fills = [shape.points for shape in saved[0]

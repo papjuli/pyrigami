@@ -1,10 +1,10 @@
 # The test scenes, phase by phase
 
 This folder holds a PDF of each of the 17 test scenes in
-`test_fold_and_cut.py`, with their mountain/valley folds. It also records how
-each phase of the algorithm went for each scene. The results were produced
-on commit 02c0577, and are in `scenes.out`. The full test suite passes:
-46 tests in about 7 s (`tests.out`).
+`src/test_fold_and_cut.py`, with their mountain/valley folds. It also
+records how each phase of the algorithm went for each scene. The results
+were produced on commit 02c0577, and are in `scenes.out`. The full test
+suite passes: 46 tests in about 7 s (`tests.out`).
 
 In short, every scene gets through every phase up to the mountain/valley
 folds. Those come from the book's folding, hanging the shadow tree, for 14
@@ -45,7 +45,7 @@ showing the edge of the paper.
    linear or circular.
 5. **Shadow tree:** exists only if every corridor is linear. There is one way
    to hang it for each of its vertices.
-6. **Mountain/valley,** as `find_folds` in `app.py` does it:
+6. **Mountain/valley,** as `find_folds` in `src/app.py` does it:
    1. **Book folding:** hang the shadow tree, leave the perpendiculars that
       hanging says to unfolded, and require every skeleton crease to fold the
       default way. It tries each way of hanging, starting with the one

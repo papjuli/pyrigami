@@ -9,9 +9,9 @@ import random
 import unittest
 from fractions import Fraction
 
-from app import (GRID_SIZE, NO_GRID, SQUARE_GRID, TRIANGLE_GRID,
-                 TRIANGLE_ROW_HEIGHT, VERTICAL_TRIANGLE_GRID, grid_lines,
-                 snap_to_grid)
+from .app import (GRID_SIZE, NO_GRID, SQUARE_GRID, TRIANGLE_GRID,
+                  TRIANGLE_ROW_HEIGHT, VERTICAL_TRIANGLE_GRID, grid_lines,
+                  snap_to_grid)
 
 
 class TriangleGridTest(unittest.TestCase):

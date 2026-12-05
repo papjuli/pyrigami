@@ -7,10 +7,10 @@ Run with: python -m unittest
 import unittest
 from collections import Counter
 
-from app import CORRIDORS, compute_creases
-from corridors import find_corridors
-from geometry import plane_bounds
-from test_fold_and_cut import HEIGHT, SCENES, WIDTH
+from .app import CORRIDORS, compute_creases
+from .corridors import find_corridors
+from .geometry import plane_bounds
+from .test_fold_and_cut import HEIGHT, SCENES, WIDTH
 
 PAPER = (0, 0, WIDTH, HEIGHT)
 

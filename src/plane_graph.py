@@ -17,7 +17,7 @@ from typing import NamedTuple
 
 from shapely import LineString, Point, STRtree, get_parts, unary_union
 
-from geometry import point_in_polygon
+from .geometry import point_in_polygon
 
 GRID = 1e-6  # vertices are snapped to a grid this fine
 

@@ -17,11 +17,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import fold_and_cut
-import mountain_valley
-from fold_check import folding_problems, kawasaki_problems
-from app import FOLD_AND_CUT, compute_creases
-from test_fold_and_cut import HEIGHT, SCENES, WIDTH, random_polygon
+from src import fold_and_cut
+from src import mountain_valley
+from src.fold_check import folding_problems, kawasaki_problems
+from src.app import FOLD_AND_CUT, compute_creases
+from src.test_fold_and_cut import HEIGHT, SCENES, WIDTH, random_polygon
 
 fold_and_cut.MAX_BOUNCES = 5000
 CASES = {"random 5": SCENES["random 5"]}

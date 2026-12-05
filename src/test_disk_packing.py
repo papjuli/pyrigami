@@ -12,14 +12,15 @@ import unittest
 import numpy as np
 from shapely import LineString, Point, Polygon
 
-import disk_packing
-from app import DISK_CREASES, DISK_PACKING
-from disk_packing import (BISECTOR, PERPENDICULAR, SINK, Molecule, apollonius,
-                          disk_method, disk_method_problem, offset_ring, touch)
-from fold_check import folding_problems, kawasaki_problems
-from geometry import signed_area
-from test_edit_vertices import AppTest
-from test_fold_and_cut import HEIGHT, SCENES, WIDTH
+from . import disk_packing
+from .app import DISK_CREASES, DISK_PACKING
+from .disk_packing import (BISECTOR, PERPENDICULAR, SINK, Molecule,
+                           apollonius, disk_method, disk_method_problem,
+                           offset_ring, touch)
+from .fold_check import folding_problems, kawasaki_problems
+from .geometry import signed_area
+from .test_edit_vertices import AppTest
+from .test_fold_and_cut import HEIGHT, SCENES, WIDTH
 
 # The scenes whose folding is checked: an L, with a reflex corner, a hole,
 # whose ring between the hexagons is folded in step 7, and corners in

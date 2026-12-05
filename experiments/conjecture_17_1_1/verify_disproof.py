@@ -22,9 +22,15 @@ We verify:
   4. Render a clean matplotlib figure of G_1 and its dense perpendicular path.
 """
 import math
+import sys
+from pathlib import Path
+
 import numpy as np
-from geometry import skeleton_arcs
-from fold_and_cut import SKELETON, CUT, BORDER, node_perpendiculars
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from src.geometry import skeleton_arcs
+from src.fold_and_cut import SKELETON, CUT, BORDER, node_perpendiculars
 from test_connected_6v import (
     build_connected_6vertex,
     trace_ray,

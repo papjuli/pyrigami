@@ -34,7 +34,7 @@ from shapely import (LineString, Point, STRtree, get_parts, polygonize,
                      unary_union)
 from shapely.affinity import affine_transform
 
-from folded_state import GRID, TOL, fold_paper
+from .folded_state import GRID, TOL, fold_paper
 
 MIN_AREA = 1e-3  # overlaps of faces smaller than this are noise
 INSET = 1e-4  # a crease must run this far inside a face to cross it...

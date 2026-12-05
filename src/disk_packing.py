@@ -52,8 +52,8 @@ import numpy as np
 from scipy.optimize import minimize
 from shapely import Polygon
 
-from geometry import group_holes, nesting_depths, signed_area
-from plane_graph import PlaneGraph
+from .geometry import group_holes, nesting_depths, signed_area
+from .plane_graph import PlaneGraph
 
 # Disks that aren't meant to touch keep at least this fraction of the
 # smaller one's radius between them, and the corner disks keep this

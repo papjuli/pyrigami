@@ -6,10 +6,16 @@ Also cross-check the straight skeleton of face F1 against CGAL by shrinking
 triangle(u, P, Q) slightly away from u by eps -> 0!
 """
 import math
+import sys
+from pathlib import Path
+
 import numpy as np
-from geometry import skeleton_arcs
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from src.geometry import skeleton_arcs
 from test_connected_6v import build_connected_6vertex, trace_ray, unit, unit_left_normal, line_intersect
-from fold_and_cut import SKELETON, CUT, BORDER
+from src.fold_and_cut import SKELETON, CUT, BORDER
 
 
 def verify_skeleton_against_cgal():

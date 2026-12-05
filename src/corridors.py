@@ -22,8 +22,8 @@ from typing import NamedTuple
 
 from shapely import LineString, box, get_parts
 
-from geometry import signed_area
-from plane_graph import GRID, PlaneGraph
+from .geometry import signed_area
+from .plane_graph import GRID, PlaneGraph
 
 WALL, BORDER = "wall", "border"
 

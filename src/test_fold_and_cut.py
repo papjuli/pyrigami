@@ -10,12 +10,12 @@ import unittest
 
 from shapely import LineString, unary_union
 
-from app import (FOLD_AND_CUT, GRID_SIZE, MOUNTAIN_VALLEY, TRIANGLE_ROW_HEIGHT,
-                 compute_creases)
-from fold_check import (folding_problems, kawasaki_problems,
-                        mountain_valley_problems)
-from geometry import signed_area
-from shadow_tree import split_perpendiculars
+from .app import (FOLD_AND_CUT, GRID_SIZE, MOUNTAIN_VALLEY,
+                  TRIANGLE_ROW_HEIGHT, compute_creases)
+from .fold_check import (folding_problems, kawasaki_problems,
+                         mountain_valley_problems)
+from .geometry import signed_area
+from .shadow_tree import split_perpendiculars
 
 WIDTH, HEIGHT = 900, 650
 

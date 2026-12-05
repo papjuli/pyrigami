@@ -17,8 +17,8 @@ import zlib
 
 from PIL import Image
 
-from canvas_export import (FRAME_COLOR, PIXELS_PER_INCH, PNG_SIZE, Shape,
-                           canvas_shapes, dashes, num, pdf, png, save, svg)
+from .canvas_export import (FRAME_COLOR, PIXELS_PER_INCH, PNG_SIZE, Shape,
+                            canvas_shapes, dashes, num, pdf, png, save, svg)
 
 WHITE = (255, 255, 255)
 RED = (221, 34, 51)

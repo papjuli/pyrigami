@@ -18,10 +18,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from shapely import Polygon
 
-import fold_and_cut
-from fold_check import folding_problems
-from app import FOLD_AND_CUT, compute_creases
-from test_fold_and_cut import HEIGHT, WIDTH, random_polygon
+from src import fold_and_cut
+from src.fold_check import folding_problems
+from src.app import FOLD_AND_CUT, compute_creases
+from src.test_fold_and_cut import HEIGHT, WIDTH, random_polygon
 
 fold_and_cut.MAX_BOUNCES = 5000
 DEFAULT_CAP = 300

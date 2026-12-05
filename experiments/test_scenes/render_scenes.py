@@ -2,16 +2,16 @@
 Save each test scene as a PDF, and report how each phase of the algorithm
 went for it.
 
-The scenes are the ones in test_fold_and_cut.py. Each is drawn in the app,
-in mountain/valley mode on a 900 x 650 canvas as in the tests, and saved
-with the app's own save code (canvas_export.py), so each PDF is what the
-app's save button would give.
+The scenes are the ones in src/test_fold_and_cut.py. Each is drawn in the
+app, in mountain/valley mode on a 900 x 650 canvas as in the tests, and
+saved with the app's own save code (src/canvas_export.py), so each PDF is
+what the app's save button would give.
 
 For each scene this reports, phase by phase:
 
   * the straight skeleton of the inside and the outside (CGAL),
   * the perpendiculars, and whether they all finish,
-  * the fold checks of the whole crease pattern (fold_check.py),
+  * the fold checks of the whole crease pattern (src/fold_check.py),
   * the corridors and the shadow tree,
   * which way of finding mountain/valley folds worked (app.find_folds):
     the book's folding, hanging the shadow tree with every skeleton crease
@@ -39,17 +39,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from shapely import Polygon, box
 
-import canvas_export
-import mountain_valley
-from app import (CORRIDORS, FOLD_AND_CUT, INSIDE, MOUNTAIN_VALLEY, OUTSIDE,
-                 SQUARE_GRID, TRIANGLE_GRID, PolygonApp, View,
-                 compute_creases)
-from fold_check import (folding_problems, kawasaki_problems,
-                        mountain_valley_problems)
-from geometry import group_holes
-from shadow_tree import hangings, shadow_tree
-from test_fold_and_cut import (HEIGHT, NOT_BOOK_FOLDING, NOT_FLAT_FOLDABLE,
-                               SCENES, WIDTH)
+from src import canvas_export
+from src import mountain_valley
+from src.app import (CORRIDORS, FOLD_AND_CUT, INSIDE, MOUNTAIN_VALLEY, OUTSIDE,
+                     SQUARE_GRID, TRIANGLE_GRID, PolygonApp, View,
+                     compute_creases)
+from src.fold_check import (folding_problems, kawasaki_problems,
+                            mountain_valley_problems)
+from src.geometry import group_holes
+from src.shadow_tree import hangings, shadow_tree
+from src.test_fold_and_cut import (HEIGHT, NOT_BOOK_FOLDING, NOT_FLAT_FOLDABLE,
+                                   SCENES, WIDTH)
 
 OUT_DIR = Path(__file__).resolve().parent / "pdf"
 # The scenes drawn on the triangle grid; the others get the app's default.

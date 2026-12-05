@@ -8,7 +8,7 @@ The tests need a display, and are skipped without one.
 import tkinter as tk
 import unittest
 
-from test_edit_vertices import PENTAGON, SQUARE, AppTest, event
+from .test_edit_vertices import PENTAGON, SQUARE, AppTest, event
 
 TRIANGLE = [(300, 300), (400, 300), (340, 380)]
 

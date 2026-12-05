@@ -9,7 +9,8 @@ out each perpendicular, and each pair of perpendiculars starting at the same
 skeleton node. For each crease pattern that still passes the fold checks, it
 says whether assign() then finds mountain/valley folds that fold flat.
 
-Run from the repository root, with the name of a scene in test_fold_and_cut.py:
+Run from the repository root, with the name of a scene in
+src/test_fold_and_cut.py:
 
     python experiments/why_not_flat/unfold_perpendiculars.py "random 5"
 """
@@ -21,11 +22,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import mountain_valley
-from app import FOLD_AND_CUT, compute_creases
-from fold_check import (folding_problems, kawasaki_problems,
-                        mountain_valley_problems)
-from test_fold_and_cut import HEIGHT, SCENES, WIDTH
+from src import mountain_valley
+from src.app import FOLD_AND_CUT, compute_creases
+from src.fold_check import (folding_problems, kawasaki_problems,
+                            mountain_valley_problems)
+from src.test_fold_and_cut import HEIGHT, SCENES, WIDTH
 from why_not_flat import assign_inputs
 
 
