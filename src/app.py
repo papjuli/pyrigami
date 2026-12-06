@@ -28,6 +28,11 @@ mode shows the ribbons around the polygons and the disks packed around
 them, with the triangles and quadrangles they make. The disk-method creases
 mode shows all the creases, but not yet which way they fold.
 
+The Show menu lists each method's modes in a section of its own. The mode
+picked is computed right away, and again after each change to the polygons
+or the paper. Above the sections, the polygons only mode, the one the app
+starts in, computes nothing and shows just the polygons.
+
 Dragging a closed polygon's vertex moves it. Pressing on one of its edges
 adds a vertex there, at the nearest grid point, which drags the same way.
 Right-clicking a polygon, on its edge or inside it, opens a menu to remove
@@ -55,6 +60,7 @@ import math
 import os
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+from tkinter import font as tkfont
 from typing import NamedTuple
 
 from shapely import Point, Polygon, box, get_parts
@@ -99,15 +105,22 @@ CANVAS_WIDTH, CANVAS_HEIGHT = 1050, 790
 # shows it at 25%, so that zoomed all the way out, it still shows only paper.
 PAPER_WIDTH, PAPER_HEIGHT = 4 * CANVAS_WIDTH, 4 * CANVAS_HEIGHT
 
+# What the Show menu can show: just the polygons, or what one of the two
+# methods computes for them, in the menu's section for that method.
+POLYGONS_ONLY = "polygons only"
 INSIDE = "inside skeleton"
 OUTSIDE = "outside skeleton"
 FULL = "full skeleton"
 FOLD_AND_CUT = "fold-and-cut creases"
 CORRIDORS = "corridors"
 MOUNTAIN_VALLEY = "mountain/valley folds"
+SKELETON_MODES = (INSIDE, OUTSIDE, FULL, FOLD_AND_CUT, CORRIDORS,
+                  MOUNTAIN_VALLEY)
 DISK_PACKING = "disk packing"
 DISK_CREASES = "disk-method creases"
 DISK_MODES = (DISK_PACKING, DISK_CREASES)
+MODE_SECTIONS = (("Straight skeleton method", SKELETON_MODES),
+                 ("Disk-packing method", DISK_MODES))
 
 # The disk-packing method's colours, as in the book's figures: the gaps
 # between the disks yellow, the disks blue and the ribbons pink.
@@ -158,17 +171,28 @@ class PolygonApp:
         grid_box.bind("<<ComboboxSelected>>", lambda _event: self.redraw())
 
         ttk.Label(toolbar, text="Show:").pack(side=tk.LEFT, padx=(8, 0))
-        self.mode_var = tk.StringVar(value=INSIDE)
-        mode_box = ttk.Combobox(toolbar, textvariable=self.mode_var,
-                                values=(INSIDE, OUTSIDE, FULL, FOLD_AND_CUT,
-                                        CORRIDORS, MOUNTAIN_VALLEY,
-                                        *DISK_MODES),
-                                state="readonly", width=20)
-        mode_box.pack(side=tk.LEFT, padx=4, pady=4)
-        mode_box.bind("<<ComboboxSelected>>", self.on_mode_change)
+        self.mode_var = tk.StringVar(value=POLYGONS_ONLY)
+        # A menu rather than a combobox, for its sections: a heading for
+        # each method, which can't be picked, above the modes it offers.
+        mode_button = ttk.Menubutton(toolbar, textvariable=self.mode_var,
+                                     width=20)
+        mode_button.pack(side=tk.LEFT, padx=4, pady=4)
+        self.mode_menu = tk.Menu(mode_button, tearoff=0)
+        heading_font = tkfont.nametofont("TkMenuFont").copy()
+        heading_font.configure(weight="bold")
+        self.mode_menu.add_radiobutton(
+            label=POLYGONS_ONLY, variable=self.mode_var, value=POLYGONS_ONLY,
+            command=self.on_mode_change)
+        for heading, modes in MODE_SECTIONS:
+            self.mode_menu.add_separator()
+            self.mode_menu.add_command(label=heading, font=heading_font,
+                                       state=tk.DISABLED)
+            for mode in modes:
+                self.mode_menu.add_radiobutton(
+                    label=mode, variable=self.mode_var, value=mode,
+                    command=self.on_mode_change)
+        mode_button.configure(menu=self.mode_menu)
 
-        ttk.Button(toolbar, text="Compute",
-                   command=self.compute_skeleton).pack(side=tk.LEFT, padx=4, pady=4)
         self.undo_button = ttk.Button(toolbar, text="Undo", command=self.undo,
                                       state=tk.DISABLED)
         self.undo_button.pack(side=tk.LEFT, padx=4, pady=4)
@@ -249,7 +273,6 @@ class PolygonApp:
         # shown in.
         self.disks: disk_packing.DiskMethod | None = None
         self.disk_mode = None
-        self.show_skeleton = False
         self.hover = None
         self.drag_target = None
         self.drag_moved = False
@@ -338,11 +361,8 @@ class PolygonApp:
                     "a vertex or polygon."
                 )
                 # The new polygon may be a hole that changes an existing
-                # skeleton, so keep a displayed skeleton up to date.
-                if self.show_skeleton:
-                    self.compute_skeleton(silent=True)
-                else:
-                    self.redraw()
+                # skeleton, so keep what's shown up to date.
+                self.compute_skeleton(silent=True)
                 return
 
         if self.points and (x, y) == self.points[-1]:
@@ -395,7 +415,7 @@ class PolygonApp:
         # A drag back to where it started changes nothing to undo.
         if drag_start is not None and drag_start[1] != self.scene():
             self.remember(*drag_start)
-        if self.drag_moved and self.show_skeleton:
+        if self.drag_moved:
             self.compute_skeleton(silent=True)
 
     def on_right_press(self, event):
@@ -474,14 +494,10 @@ class PolygonApp:
         self.redraw()
 
     def polygons_changed(self):
-        """Redraw after a change to the closed polygons, keeping a shown
-        skeleton up to date, or taking it away with the last polygon."""
-        if not self.polygons:
-            self.clear_creases()
-        if self.show_skeleton:
-            self.compute_skeleton(silent=True)
-        else:
-            self.redraw()
+        """Redraw after a change to the closed polygons, keeping what's
+        shown for them up to date, or taking it away with the last
+        polygon."""
+        self.compute_skeleton(silent=True)
 
     def on_motion(self, event):
         x, y = self.plane_point(event)
@@ -541,10 +557,7 @@ class PolygonApp:
         the creases shown up to date, as they depend on it. The view stays
         as it is."""
         self.paper_size = (width, height)
-        if self.show_skeleton:
-            self.compute_skeleton(silent=True)
-        else:
-            self.redraw()
+        self.compute_skeleton(silent=True)
 
     def home_view(self, width, height):
         """The view at 100% with the middle of the paper in the middle of a
@@ -564,9 +577,12 @@ class PolygonApp:
     def update_zoom_label(self):
         self.zoom_label.configure(text=f"{self.view.zoom:.0%}")
 
-    def on_mode_change(self, _event):
-        if self.show_skeleton:
-            self.compute_skeleton(silent=True)
+    def on_mode_change(self):
+        """Show what the Show menu now says to, computing it right away.
+        Picking a mode is asked for, so its problems show in a dialog."""
+        if self.mode_var.get() == POLYGONS_ONLY and self.polygons:
+            self.set_status("Showing only the polygons.")
+        self.compute_skeleton()
 
     def on_resize(self, _event):
         self.redraw()  # to show more of the paper, or less
@@ -647,7 +663,6 @@ class PolygonApp:
         self.unfolded = []
         self.against_default = set()
         self.disks = None
-        self.show_skeleton = False
 
     def save(self, _event=None):
         """Save the drawing as a PDF, PNG or SVG file, to print."""
@@ -859,17 +874,15 @@ class PolygonApp:
     # --- straight skeleton ------------------------------------------------
 
     def compute_skeleton(self, silent=False):
-        if not self.polygons:
-            if not silent:
-                messagebox.showinfo(
-                    "No polygon",
-                    "Add at least three points and click near the first point "
-                    "(highlighted red) to close a polygon."
-                )
-            return
-        self.show_skeleton = True
-
+        """Compute what the Show menu says to show for the closed polygons,
+        if anything, and redraw. Problems show in the status bar, or unless
+        silent, in a dialog."""
         mode = self.mode_var.get()
+        if mode == POLYGONS_ONLY or not self.polygons:
+            self.clear_creases()
+            self.redraw()
+            return
+
         problem = find_polygon_problem(self.polygons)
         if not problem and mode in DISK_MODES:
             problem = disk_packing.disk_method_problem(self.polygons,

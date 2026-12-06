@@ -8,6 +8,7 @@ The tests need a display, and are skipped without one.
 import tkinter as tk
 import unittest
 
+from .app import INSIDE
 from .test_edit_vertices import PENTAGON, SQUARE, AppTest, event
 
 TRIANGLE = [(300, 300), (400, 300), (340, 380)]
@@ -166,22 +167,22 @@ class UndoTest(EditTest):
 
     def test_shown_skeleton_follows_undo(self):
         self.app.polygons = [list(PENTAGON)]
-        self.app.compute_skeleton()
+        self.pick(INSIDE)
         self.app.remove_vertex(0, 1)
         self.assertFalse(any((140, 60) in arc
                              for arc in self.app.skeleton_edges))
         self.app.undo()
-        self.assertTrue(self.app.show_skeleton)
         self.assertTrue(any((140, 60) in arc
                             for arc in self.app.skeleton_edges))
 
     def test_undoing_only_polygon_takes_skeleton_away(self):
         self.draw(TRIANGLE)
-        self.app.compute_skeleton()
+        self.pick(INSIDE)
         self.app.undo()
         self.assertEqual(self.app.points, TRIANGLE)
         self.assertEqual(self.app.skeleton_edges, [])
-        self.assertFalse(self.app.show_skeleton)
+        self.app.redo()
+        self.assertNotEqual(self.app.skeleton_edges, [])
 
 
 class RedoTest(EditTest):
@@ -289,11 +290,10 @@ class RedoTest(EditTest):
 
     def test_shown_skeleton_follows_redo(self):
         self.app.polygons = [list(PENTAGON)]
-        self.app.compute_skeleton()
+        self.pick(INSIDE)
         self.app.remove_vertex(0, 1)
         self.app.undo()
         self.app.redo()
-        self.assertTrue(self.app.show_skeleton)
         self.assertFalse(any((140, 60) in arc
                              for arc in self.app.skeleton_edges))
         self.assertTrue(any((100, 100) in arc

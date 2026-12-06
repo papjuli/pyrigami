@@ -10,7 +10,8 @@ import tkinter as tk
 import unittest
 from types import SimpleNamespace
 
-from .app import EDGE_RADIUS, PolygonApp, View, nearest_edge, polygon_at
+from .app import (EDGE_RADIUS, INSIDE, PolygonApp, View, nearest_edge,
+                  polygon_at)
 
 SQUARE = [(100, 100), (200, 100), (200, 200), (100, 200)]
 PENTAGON = [(100, 100), (140, 60), (200, 100), (200, 200), (100, 200)]
@@ -91,6 +92,16 @@ class AppTest(unittest.TestCase):
     def tearDown(self):
         self.root.destroy()
 
+    def pick(self, mode):
+        """Pick the mode from the Show menu, as a click on it would."""
+        menu = self.app.mode_menu
+        for i in range(menu.index(tk.END) + 1):
+            if (menu.type(i) == "radiobutton"
+                    and menu.entrycget(i, "label") == mode):
+                menu.invoke(i)
+                return
+        self.fail(f"no {mode!r} in the Show menu")
+
 
 class AddVertexTest(AppTest):
 
@@ -145,7 +156,7 @@ class AddVertexTest(AppTest):
         self.assertEqual(self.app.points, [(140, 140)])
 
     def test_shown_skeleton_follows_new_vertex(self):
-        self.app.compute_skeleton()
+        self.pick(INSIDE)
         self.app.on_press(event(141, 102))
         self.app.on_drag(event(143, 61))
         self.app.on_release(event(143, 61))
@@ -236,7 +247,7 @@ class RightClickMenuTest(AppTest):
         self.assertIsNotNone(self.entries(201, 141))
 
     def test_shown_skeleton_follows_removal(self):
-        self.app.compute_skeleton()
+        self.pick(INSIDE)
         self.assertTrue(any((140, 60) in arc
                             for arc in self.app.skeleton_edges))
         self.choose(141, 62, "Remove vertex")
@@ -246,10 +257,9 @@ class RightClickMenuTest(AppTest):
                             for arc in self.app.skeleton_edges))
 
     def test_removing_last_polygon_takes_skeleton_away(self):
-        self.app.compute_skeleton()
+        self.pick(INSIDE)
         self.choose(150, 150, "Remove polygon #1")
         self.assertEqual(self.app.skeleton_edges, [])
-        self.assertFalse(self.app.show_skeleton)
 
     def test_bound_to_right_button(self):
         right = ("<Button-2>" if self.root.tk.call("tk", "windowingsystem")

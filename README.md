@@ -88,17 +88,22 @@ mountain/valley folds), SciPy and Pillow.
 
 **Computing**
 
-Pick what to show from the **Show** menu and press **Compute**. After that,
-the result updates whenever you edit the polygons or change the mode.
+Pick what to show from the **Show** menu, which lists each method's modes in a
+section of its own. It's computed right away, and again whenever you edit the
+polygons. The app starts in **polygons only**, which computes nothing; pick it
+again to see just the polygons.
 
 | Mode | Shows |
 |---|---|
+| polygons only | just the polygons, with nothing computed |
+| ***Straight skeleton method*** | |
 | inside skeleton | the straight skeleton of the inside of the polygons |
 | outside skeleton | the straight skeleton of everything else, including the inside of holes |
 | full skeleton | both of the above |
 | fold-and-cut creases | the straight skeleton method's full crease pattern, without fold directions |
 | corridors | the regions the perpendiculars cut the plane into, which the book uses to prove that the creases fold flat |
 | mountain/valley folds | which way to fold each crease |
+| ***Disk-packing method*** | |
 | disk packing | the ribbons around the polygons, and the disks packed around them |
 | disk-method creases | all the creases of the disk-packing method |
 
