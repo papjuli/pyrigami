@@ -210,16 +210,26 @@ class PolygonApp:
         # The save dialog starts with the file type saved last.
         self.save_type = tk.StringVar(root, value=next(iter(SAVE_TYPES)))
 
+        # The status bar is always two lines high, room enough for the
+        # longest messages at the canvas's starting width, wrapped to fit.
+        # It doesn't ask for the width or height of its text, as a long
+        # message would otherwise widen the window, and with it what's
+        # saved to print.
         statusbar = ttk.Frame(root)
+        statusbar.pack_propagate(False)
         statusbar.pack(side=tk.BOTTOM, fill=tk.X)
         self.zoom_label = ttk.Label(statusbar, foreground="#666")
-        self.zoom_label.pack(side=tk.RIGHT, padx=4, pady=2)
-        self.status = ttk.Label(
-            statusbar,
+        self.zoom_label.pack(side=tk.RIGHT, anchor=tk.N, padx=4, pady=2)
+        self.status = ttk.Label(statusbar, text="\n", anchor=tk.NW,
+                                justify=tk.LEFT)
+        statusbar.configure(height=self.status.winfo_reqheight() + 4)
+        self.status.configure(
             text="Click to add points. Click near the first point (red) to "
-                 "close. Right-click a point to remove it or the polygon.",
-        )
-        self.status.pack(side=tk.LEFT, fill=tk.X, padx=4, pady=2)
+                 "close. Right-click a point to remove it or the polygon.")
+        self.status.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=4,
+                         pady=2)
+        self.status.bind("<Configure>", lambda event: self.status.configure(
+            wraplength=event.width))
 
         # The toolbar fits in the canvas's width, as a wider toolbar would
         # widen the window, and with it what's saved to print.
