@@ -1,8 +1,8 @@
 # pyrigami
 
 <p align="center">
-  <img src="images/turtle_corridors.png" alt="A turtle on the triangle grid with its corridors shaded" width="49%">
-  <img src="images/tree_MV.png" alt="A Christmas tree with its mountain and valley folds" width="49%">
+  <img src="assets/turtle_corridors.png" alt="A turtle on the triangle grid with its corridors shaded" width="49%">
+  <img src="assets/tree_MV.png" alt="A Christmas tree with its mountain and valley folds" width="49%">
 </p>
 <p align="center"><em>Left: a turtle on the triangle grid with its corridors
 shaded. Right: a Christmas tree with its mountain (red) and

@@ -23,7 +23,7 @@ With --json, it also writes the faces, their triangles and the ridges and
 valleys, for viewing the roof in a browser.
 
 Run from the repository root with:
-    python experiments/roof/roof.py extra/turtle.json extra/turtle_roof.obj
+    python experiments/roof/roof.py assets/turtle.json assets/turtle_roof.obj
 """
 
 import argparse
