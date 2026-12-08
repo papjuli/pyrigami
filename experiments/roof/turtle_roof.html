@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turtle roof</title>
+<meta name="claude:search" content="An interactive 3D model of a turtle-shaped polygon's straight skeleton raised as a roof, every edge lifting a face at a 45 degree slope. Drag to orbit the roof, raise or flatten it, look from the top to see the skeleton, and sweep a horizontal plane up through it to watch the shrinking wavefront split and vanish. Red ridges and blue valleys stand on a sheet of triangle-grid paper. Also called the roof model of the straight skeleton, or a hip roof over a polygon.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical figure for someone who knows straight skeletons and fold-and-cut
+   IDEA a folded paper model of the roof standing on a sheet of triangle-grid paper, with its spec beside it
+   PICTURE the roof in 3D, ridges red and valleys blue as in the app, a mint plane sweeping up as the wavefront
+   COLOUR white paper, black ink, one mint field for the wavefront; red and blue only for the creases
+   TYPE Space Grotesk 700 + Inter
+   LAYOUT title with figures across the top; viewer two thirds beside the control card; on a phone title, viewer (sticky), controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1012);--ink:light-dark(#111214,#f1f2f3);--mute:light-dark(#585e65,#a4aab1);--rule:light-dark(#dfe2e6,#2c3035);--panel:light-dark(#f4f5f6,#181a1d);--mint:light-dark(#b8f5d0,#7fe3aa);--ridge:light-dark(#d4302b,#ff6a5c);--valley:light-dark(#2457d6,#76a2ff);--flat:light-dark(#8b9097,#80878e);--paper:light-dark(#ffffff,#202328);--grid:light-dark(#d5dae0,#343a41);--roof:light-dark(#e6e1d6,#cdc7bb);--wave:light-dark(#0b0c0d,#ffffff)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:26px;margin-bottom:14px}
+.top{padding-bottom:22px}
+.head{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px 48px;align-items:end}
+.lede{margin:12px 0 0;max-width:62ch}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.2em,1fr));gap:12px 18px;margin:0;border-top:2px solid var(--ink);padding-top:12px}
+.figs dt{font-size:13px;color:var(--mute);line-height:1.3}
+.figs dd{margin:2px 0 0;font:700 28px/1.1 "Space Grotesk",Inter,sans-serif;white-space:nowrap}
+.work{padding-top:0}
+.grid{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(250px,1fr);gap:20px;align-items:start}
+.stage{position:relative;height:clamp(380px,64vh,640px);background:var(--panel);border-radius:6px;overflow:hidden;touch-action:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hint{position:absolute;left:12px;bottom:10px;margin:0;font-size:13px;color:var(--mute);pointer-events:none}
+.loading{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--mute)}
+.panel{background:var(--panel);border-radius:6px;padding:18px;display:grid;gap:18px}
+.ctl label{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:600}
+.ctl output{font-weight:400;font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
+.note{margin:0;font-size:14px;color:var(--mute);min-height:2.6em}
+input[type=range]{--p:100%;width:100%;height:40px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--ink) var(--p),var(--rule) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;border-radius:50%;background:var(--ink);border:3px solid var(--panel)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--ink) var(--p),var(--rule) var(--p))}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--ink);border:3px solid var(--panel)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.seg button{flex:1 1 0}
+button{font:500 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 14px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--valley);outline-offset:2px}
+.sub{margin:0 0 8px;font-weight:600}
+.check{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+.check input{width:20px;height:20px;margin:0;accent-color:var(--ink)}
+.legend{list-style:none;margin:0;padding:14px 0 0;border-top:1px solid var(--rule);display:grid;gap:8px;font-size:14px;line-height:1.35}
+.legend li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;align-items:center}
+.sw{display:block;height:4px;border-radius:2px}
+.sw.r{background:var(--ridge)}
+.sw.v{background:var(--valley)}
+.sw.f{height:2px;background:var(--flat)}
+.sw.w{height:14px;border-radius:2px;background:var(--mint);box-shadow:inset 0 -3px 0 var(--wave)}
+.about{border-top:1px solid var(--rule)}
+.cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px 56px}
+.about p{margin:0 0 12px;max-width:66ch}
+.checks{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:10px}
+.checks li{position:relative;padding-left:28px}
+.checks li::before{content:"";position:absolute;left:2px;top:.3em;width:13px;height:7px;border-left:2.5px solid var(--ink);border-bottom:2.5px solid var(--ink);transform:rotate(-45deg)}
+.cmd{display:flex;gap:8px;align-items:stretch}
+pre{flex:1;margin:0;padding:11px 14px;background:var(--panel);border-radius:6px;overflow-x:auto;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+code{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+@media(max-width:820px){.head,.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:680px){.grid{grid-template-columns:minmax(0,1fr)}.stage{position:sticky;top:0;z-index:2;height:min(54svh,440px);min-height:300px}}
+@media(max-width:600px){.figs dd{font-size:24px}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap head">
+    <div>
+      <h1>The turtle's straight skeleton, raised as a roof</h1>
+      <p class="lede">Every edge of the turtle lifts a roof face at 45°, so each point is as high as the time the shrinking wavefront takes to reach it. The faces meet in ridges and valleys that stand right above the skeleton arcs: look from the top and the roof is the skeleton.</p>
+    </div>
+    <dl class="figs">
+      <div><dt>Roof faces</dt><dd id="f-faces">17</dd></div>
+      <div><dt>Ridges</dt><dd id="f-ridges">20</dd></div>
+      <div><dt>Valleys</dt><dd id="f-valleys">6</dd></div>
+      <div><dt>Flat arcs</dt><dd id="f-flat">2</dd></div>
+      <div><dt id="f-apex-l">Apex, 1.5 rows</dt><dd id="f-apex">77.9 px</dd></div>
+    </dl>
+  </div>
+</header>
+
+<main class="band work">
+  <div class="wrap grid">
+    <div class="stage" id="stage">
+      <div class="loading" id="loading">Loading the 3D viewer…</div>
+      <p class="hint">Drag to turn, scroll to zoom, right-drag to pan</p>
+    </div>
+    <aside class="panel" aria-label="Controls">
+      <div class="ctl">
+        <label for="raise">Roof height <output id="raise-out" for="raise">100%</output></label>
+        <input type="range" id="raise" min="0" max="100" value="100">
+      </div>
+      <div class="ctl">
+        <label for="t">Wavefront at time t <output id="t-out" for="t">t = 21.0 px</output></label>
+        <input type="range" id="t" min="0" max="1000" value="270">
+        <p class="note" id="t-note">2 pieces, 1052 px long</p>
+        <button id="play" type="button">Sweep up</button>
+      </div>
+      <div>
+        <p class="sub">View</p>
+        <div class="row seg" role="group" aria-label="View">
+          <button type="button" id="view-persp" aria-pressed="true">3D</button>
+          <button type="button" id="view-top" aria-pressed="false">Top</button>
+          <button type="button" id="view-side" aria-pressed="false">Side</button>
+        </div>
+      </div>
+      <div>
+        <label class="check"><input type="checkbox" id="show-skel" checked> Skeleton on the paper</label>
+        <label class="check"><input type="checkbox" id="show-grid" checked> Triangle grid</label>
+      </div>
+      <ul class="legend">
+        <li><span class="sw r"></span>Ridge, a mountain fold in the app</li>
+        <li><span class="sw v"></span>Valley, a valley fold in the app</li>
+        <li><span class="sw f"></span>Flat: between faces in one plane, a valley in the app</li>
+        <li><span class="sw w"></span>Wavefront at time t</li>
+      </ul>
+    </aside>
+  </div>
+</main>
+
+<section class="band about">
+  <div class="wrap cols">
+    <div>
+      <h2>Heights are wavefront times</h2>
+      <p>Each edge sends its wavefront inward at unit speed. A point's height is its distance from the line of the edge whose face it lies in, so each face is a plane rising at 45° from its edge. Where two faces meet, their crease is a ridge if the roof is convex there and a valley if it's reflex. These are the same mountain and valley folds the app gives the skeleton inside the polygons.</p>
+      <p>A horizontal cut at height t is the wavefront at time t: the turtle shrunk in by t from every edge. Sweep it up and the neck pinches off the head at 17.3 px, the head's piece vanishes at 26.0 px, and the body's piece shrinks into the top ridge at 77.9 px.</p>
+      <p>Edges on one line raise their faces in one plane. Three of the turtle's edges, along the bottom of the shell beside and between the legs, lie on one grid line, so two skeleton arcs (grey) cross flat roof: the app folds them as valleys, but the roof has no crease there.</p>
+    </div>
+    <div>
+      <h2>Checked against CGAL</h2>
+      <ul class="checks">
+        <li>Where faces meet, they give each skeleton node the same height, to within 10<sup>−6</sup> px.</li>
+        <li>All 27 corners match CGAL's own roof (compas_cgal's <code>extrude</code>). The other 2 skeleton nodes lie partway along a straight crease, where two of their three faces are one plane.</li>
+        <li>The volume under the roof is 1,071,000 px³ in both.</li>
+        <li>The mesh is closed, every face points outward, and every roof face is flat.</li>
+      </ul>
+      <p><code>extra/turtle_roof.obj</code> holds the model: 29 vertices, 17 roof faces and 15 floor triangles, in canvas pixels centred on the turtle, with y up.</p>
+      <div class="cmd">
+        <pre id="cmd">python experiments/roof/roof.py extra/turtle.json extra/turtle_roof.obj</pre>
+        <button type="button" id="copy">Copy</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script type="application/json" id="roof-data">{"faces": [{"points": [[30.0, 77.942286, 25.980762], [75.0, 103.923048, 0.0], [15.0, 103.923048, 0.0]], "edge": [[75.0, 103.923048], [15.0, 103.923048]], "triangles": [[[75.0, 103.923048, 0.0], [15.0, 103.923048, 0.0], [30.0, 77.942286, 25.980762]]]}, {"points": [[15.0, 103.923048, 0.0], [-15.0, 51.961524, 0.0], [0.0, 25.980762, 25.980762], [30.0, 77.942286, 25.980762]], "edge": [[15.0, 103.923048], [-15.0, 51.961524]], "triangles": [[[0.0, 25.980762, 25.980762], [30.0, 77.942286, 25.980762], [-15.0, 51.961524, 0.0]], [[15.0, 103.923048, 0.0], [-15.0, 51.961524, 0.0], [30.0, 77.942286, 25.980762]]]}, {"points": [[-60.0, -25.980762, 77.942286], [-90.0, -8.660254, 60.621778], [-195.0, 51.961524, 0.0], [-105.0, -103.923048, 0.0]], "edge": [[-195.0, 51.961524], [-105.0, -103.923048]], "triangles": [[[-195.0, 51.961524, 0.0], [-105.0, -103.923048, 0.0], [-90.0, -8.660254, 60.621778]], [[-60.0, -25.980762, 77.942286], [-90.0, -8.660254, 60.621778], [-105.0, -103.923048, 0.0]]]}, {"points": [[-105.0, -103.923048, 0.0], [15.0, -103.923048, 0.0], [-30.0, -25.980762, 77.942286], [-60.0, -25.980762, 77.942286]], "edge": [[-105.0, -103.923048], [15.0, -103.923048]], "triangles": [[[-30.0, -25.980762, 77.942286], [-60.0, -25.980762, 77.942286], [15.0, -103.923048, 0.0]], [[-105.0, -103.923048, 0.0], [15.0, -103.923048, 0.0], [-60.0, -25.980762, 77.942286]]]}, {"points": [[-120.0, 77.942286, 25.980762], [-90.0, 25.980762, 25.980762], [-75.0, 51.961524, 0.0], [-105.0, 103.923048, 0.0]], "edge": [[-75.0, 51.961524], [-105.0, 103.923048]], "triangles": [[[-75.0, 51.961524, 0.0], [-105.0, 103.923048, 0.0], [-120.0, 77.942286, 25.980762]], [[-120.0, 77.942286, 25.980762], [-90.0, 25.980762, 25.980762], [-75.0, 51.961524, 0.0]]]}, {"points": [[-105.0, 103.923048, 0.0], [-165.0, 103.923048, 0.0], [-120.0, 77.942286, 25.980762]], "edge": [[-105.0, 103.923048], [-165.0, 103.923048]], "triangles": [[[-165.0, 103.923048, 0.0], [-120.0, 77.942286, 25.980762], [-105.0, 103.923048, 0.0]]]}, {"points": [[15.0, -103.923048, 0.0], [75.0, 0.0, 0.0], [75.0, 34.641016, 17.320508], [0.0, -8.660254, 60.621778], [-30.0, -25.980762, 77.942286]], "edge": [[15.0, -103.923048], [75.0, 0.0]], "triangles": [[[0.0, -8.660254, 60.621778], [-30.0, -25.980762, 77.942286], [15.0, -103.923048, 0.0]], [[75.0, 0.0, 0.0], [75.0, 34.641016, 17.320508], [0.0, -8.660254, 60.621778]], [[0.0, -8.660254, 60.621778], [15.0, -103.923048, 0.0], [75.0, 0.0, 0.0]]]}, {"points": [[30.0, 77.942286, 25.980762], [0.0, 25.980762, 25.980762], [45.0, 51.961524, 0.0], [75.0, 103.923048, 0.0]], "edge": [[45.0, 51.961524], [75.0, 103.923048]], "triangles": [[[45.0, 51.961524, 0.0], [75.0, 103.923048, 0.0], [30.0, 77.942286, 25.980762]], [[30.0, 77.942286, 25.980762], [0.0, 25.980762, 25.980762], [45.0, 51.961524, 0.0]]]}, {"points": [[90.0, 25.980762, 25.980762], [75.0, 34.641016, 17.320508], [75.0, 0.0, 0.0], [105.0, -51.961524, 0.0], [120.0, -25.980762, 25.980762]], "edge": [[75.0, 0.0], [105.0, -51.961524]], "triangles": [[[105.0, -51.961524, 0.0], [120.0, -25.980762, 25.980762], [75.0, 0.0, 0.0]], [[75.0, 34.641016, 17.320508], [75.0, 0.0, 0.0], [90.0, 25.980762, 25.980762]], [[90.0, 25.980762, 25.980762], [75.0, 0.0, 0.0], [120.0, -25.980762, 25.980762]]]}, {"points": [[120.0, -25.980762, 25.980762], [135.0, 0.0, 0.0], [105.0, 51.961524, 0.0], [90.0, 25.980762, 25.980762]], "edge": [[135.0, 0.0], [105.0, 51.961524]], "triangles": [[[105.0, 51.961524, 0.0], [90.0, 25.980762, 25.980762], [135.0, 0.0, 0.0]], [[120.0, -25.980762, 25.980762], [135.0, 0.0, 0.0], [90.0, 25.980762, 25.980762]]]}, {"points": [[195.0, 0.0, 0.0], [135.0, 0.0, 0.0], [120.0, -25.980762, 25.980762], [150.0, -25.980762, 25.980762]], "edge": [[195.0, 0.0], [135.0, 0.0]], "triangles": [[[120.0, -25.980762, 25.980762], [150.0, -25.980762, 25.980762], [135.0, 0.0, 0.0]], [[195.0, 0.0, 0.0], [135.0, 0.0, 0.0], [150.0, -25.980762, 25.980762]]]}, {"points": [[150.0, -25.980762, 25.980762], [165.0, -51.961524, 0.0], [195.0, 0.0, 0.0]], "edge": [[165.0, -51.961524], [195.0, 0.0]], "triangles": [[[165.0, -51.961524, 0.0], [195.0, 0.0, 0.0], [150.0, -25.980762, 25.980762]]]}, {"points": [[-90.0, -8.660254, 60.621778], [-90.0, 25.980762, 25.980762], [-135.0, 51.961524, 0.0], [-195.0, 51.961524, 0.0]], "edge": [[-135.0, 51.961524], [-195.0, 51.961524]], "triangles": [[[-135.0, 51.961524, 0.0], [-195.0, 51.961524, 0.0], [-90.0, -8.660254, 60.621778]], [[-90.0, -8.660254, 60.621778], [-90.0, 25.980762, 25.980762], [-135.0, 51.961524, 0.0]]]}, {"points": [[-90.0, -8.660254, 60.621778], [-60.0, -25.980762, 77.942286], [-30.0, -25.980762, 77.942286], [0.0, -8.660254, 60.621778], [0.0, 25.980762, 25.980762], [-15.0, 51.961524, 0.0], [-75.0, 51.961524, 0.0], [-90.0, 25.980762, 25.980762]], "edge": [[-15.0, 51.961524], [-75.0, 51.961524]], "triangles": [[[-75.0, 51.961524, 0.0], [-90.0, 25.980762, 25.980762], [-15.0, 51.961524, 0.0]], [[0.0, 25.980762, 25.980762], [-15.0, 51.961524, 0.0], [-90.0, 25.980762, 25.980762]], [[-30.0, -25.980762, 77.942286], [0.0, -8.660254, 60.621778], [0.0, 25.980762, 25.980762]], [[-90.0, -8.660254, 60.621778], [-60.0, -25.980762, 77.942286], [-90.0, 25.980762, 25.980762]], [[0.0, 25.980762, 25.980762], [-90.0, 25.980762, 25.980762], [-60.0, -25.980762, 77.942286]], [[-30.0, -25.980762, 77.942286], [0.0, 25.980762, 25.980762], [-60.0, -25.980762, 77.942286]]]}, {"points": [[105.0, 51.961524, 0.0], [45.0, 51.961524, 0.0], [0.0, 25.980762, 25.980762], [0.0, -8.660254, 60.621778], [75.0, 34.641016, 17.320508], [90.0, 25.980762, 25.980762]], "edge": [[105.0, 51.961524], [45.0, 51.961524]], "triangles": [[[75.0, 34.641016, 17.320508], [90.0, 25.980762, 25.980762], [105.0, 51.961524, 0.0]], [[0.0, 25.980762, 25.980762], [0.0, -8.660254, 60.621778], [45.0, 51.961524, 0.0]], [[105.0, 51.961524, 0.0], [45.0, 51.961524, 0.0], [75.0, 34.641016, 17.320508]], [[75.0, 34.641016, 17.320508], [45.0, 51.961524, 0.0], [0.0, -8.660254, 60.621778]]]}, {"points": [[150.0, -25.980762, 25.980762], [120.0, -25.980762, 25.980762], [105.0, -51.961524, 0.0], [165.0, -51.961524, 0.0]], "edge": [[105.0, -51.961524], [165.0, -51.961524]], "triangles": [[[105.0, -51.961524, 0.0], [165.0, -51.961524, 0.0], [150.0, -25.980762, 25.980762]], [[150.0, -25.980762, 25.980762], [120.0, -25.980762, 25.980762], [105.0, -51.961524, 0.0]]]}, {"points": [[-120.0, 77.942286, 25.980762], [-165.0, 103.923048, 0.0], [-135.0, 51.961524, 0.0], [-90.0, 25.980762, 25.980762]], "edge": [[-165.0, 103.923048], [-135.0, 51.961524]], "triangles": [[[-135.0, 51.961524, 0.0], [-90.0, 25.980762, 25.980762], [-120.0, 77.942286, 25.980762]], [[-120.0, 77.942286, 25.980762], [-165.0, 103.923048, 0.0], [-135.0, 51.961524, 0.0]]]}], "arcs": [{"points": [[30.0, 77.942286, 25.980762], [75.0, 103.923048, 0.0]], "fold": "M"}, {"points": [[30.0, 77.942286, 25.980762], [15.0, 103.923048, 0.0]], "fold": "M"}, {"points": [[0.0, 25.980762, 25.980762], [-15.0, 51.961524, 0.0]], "fold": "V"}, {"points": [[0.0, 25.980762, 25.980762], [30.0, 77.942286, 25.980762]], "fold": "M"}, {"points": [[-60.0, -25.980762, 77.942286], [-90.0, -8.660254, 60.621778]], "fold": "M"}, {"points": [[-195.0, 51.961524, 0.0], [-90.0, -8.660254, 60.621778]], "fold": "M"}, {"points": [[-105.0, -103.923048, 0.0], [-60.0, -25.980762, 77.942286]], "fold": "M"}, {"points": [[-30.0, -25.980762, 77.942286], [15.0, -103.923048, 0.0]], "fold": "M"}, {"points": [[-60.0, -25.980762, 77.942286], [-30.0, -25.980762, 77.942286]], "fold": "M"}, {"points": [[-120.0, 77.942286, 25.980762], [-90.0, 25.980762, 25.980762]], "fold": "M"}, {"points": [[-75.0, 51.961524, 0.0], [-90.0, 25.980762, 25.980762]], "fold": "V"}, {"points": [[-120.0, 77.942286, 25.980762], [-105.0, 103.923048, 0.0]], "fold": "M"}, {"points": [[-120.0, 77.942286, 25.980762], [-165.0, 103.923048, 0.0]], "fold": "M"}, {"points": [[75.0, 34.641016, 17.320508], [75.0, 0.0, 0.0]], "fold": "V"}, {"points": [[0.0, -8.660254, 60.621778], [75.0, 34.641016, 17.320508]], "fold": "M"}, {"points": [[0.0, -8.660254, 60.621778], [-30.0, -25.980762, 77.942286]], "fold": "M"}, {"points": [[0.0, 25.980762, 25.980762], [45.0, 51.961524, 0.0]], "fold": "V"}, {"points": [[90.0, 25.980762, 25.980762], [75.0, 34.641016, 17.320508]], "fold": "M"}, {"points": [[105.0, -51.961524, 0.0], [120.0, -25.980762, 25.980762]], "fold": "M"}, {"points": [[90.0, 25.980762, 25.980762], [120.0, -25.980762, 25.980762]], "fold": "M"}, {"points": [[135.0, 0.0, 0.0], [120.0, -25.980762, 25.980762]], "fold": "V"}, {"points": [[90.0, 25.980762, 25.980762], [105.0, 51.961524, 0.0]], "fold": "M"}, {"points": [[150.0, -25.980762, 25.980762], [120.0, -25.980762, 25.980762]], "fold": "M"}, {"points": [[150.0, -25.980762, 25.980762], [195.0, 0.0, 0.0]], "fold": "M"}, {"points": [[150.0, -25.980762, 25.980762], [165.0, -51.961524, 0.0]], "fold": "M"}, {"points": [[-90.0, 25.980762, 25.980762], [-90.0, -8.660254, 60.621778]], "fold": "F"}, {"points": [[-135.0, 51.961524, 0.0], [-90.0, 25.980762, 25.980762]], "fold": "V"}, {"points": [[0.0, 25.980762, 25.980762], [0.0, -8.660254, 60.621778]], "fold": "F"}], "polygons": [[[-165.0, 103.923048], [-105.0, 103.923048], [-75.0, 51.961524], [-15.0, 51.961524], [15.0, 103.923048], [75.0, 103.923048], [45.0, 51.961524], [105.0, 51.961524], [135.0, 0.0], [195.0, 0.0], [165.0, -51.961524], [105.0, -51.961524], [75.0, 0.0], [15.0, -103.923048], [-105.0, -103.923048], [-195.0, 51.961524], [-135.0, 51.961524]]], "floor": [[[-135.0, 51.961524], [-105.0, 103.923048], [-75.0, 51.961524]], [[45.0, 51.961524], [15.0, 103.923048], [75.0, 103.923048]], [[75.0, 0.0], [105.0, 51.961524], [135.0, 0.0]], [[135.0, 0.0], [195.0, 0.0], [165.0, -51.961524]], [[135.0, 0.0], [105.0, -51.961524], [75.0, 0.0]], [[-75.0, 51.961524], [-105.0, -103.923048], [-135.0, 51.961524]], [[-105.0, -103.923048], [-195.0, 51.961524], [-135.0, 51.961524]], [[-105.0, 103.923048], [-135.0, 51.961524], [-165.0, 103.923048]], [[15.0, 103.923048], [45.0, 51.961524], [-15.0, 51.961524]], [[105.0, -51.961524], [135.0, 0.0], [165.0, -51.961524]], [[15.0, -103.923048], [-75.0, 51.961524], [-15.0, 51.961524]], [[105.0, 51.961524], [75.0, 0.0], [45.0, 51.961524]], [[-75.0, 51.961524], [15.0, -103.923048], [-105.0, -103.923048]], [[-15.0, 51.961524], [45.0, 51.961524], [75.0, 0.0]], [[15.0, -103.923048], [-15.0, 51.961524], [75.0, 0.0]]], "apex": 77.94228634059996}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const D = JSON.parse(document.getElementById('roof-data').textContent);
+const $ = id => document.getElementById(id);
+const ROW = 30 * Math.sqrt(3);          // a triangle-grid row, in px
+const S = 1 / 60;                       // px to scene units: one grid side
+const apex = D.apex;
+const tris = D.faces.flatMap(f => f.triangles);
+const poly = D.polygons;
+const perimeter = poly.reduce((s, p) => s + p.reduce((a, q, i) => a + Math.hypot(q[0] - p[i ? i - 1 : p.length - 1][0], q[1] - p[i ? i - 1 : p.length - 1][1]), 0), 0);
+
+// Figures, from the data.
+const count = {M: 0, V: 0, F: 0};
+D.arcs.forEach(a => count[a.fold]++);
+$('f-faces').textContent = D.faces.length;
+$('f-ridges').textContent = count.M;
+$('f-valleys').textContent = count.V;
+$('f-flat').textContent = count.F;
+$('f-apex').textContent = apex.toFixed(1) + ' px';
+$('f-apex-l').textContent = 'Apex, ' + +(apex / ROW).toFixed(2) + ' rows';
+
+// The wavefront at time t: where the roof crosses height t.
+function section(t) {
+  const segs = [];
+  for (const tr of tris) {
+    const pts = [];
+    for (let i = 0; i < 3; i++) {
+      let a = tr[i], b = tr[(i + 1) % 3];
+      if ((a[2] >= t) === (b[2] >= t)) continue;
+      if (a[2] > b[2]) [a, b] = [b, a];   // same edge, same sum, from either triangle
+      const u = (t - a[2]) / (b[2] - a[2]);
+      pts.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])]);
+    }
+    if (pts.length === 2) segs.push(pts);
+  }
+  const parent = new Map();
+  const find = k => { while (parent.get(k) !== k) k = parent.get(k); return k; };
+  const key = p => p[0].toFixed(5) + ',' + p[1].toFixed(5);
+  let length = 0;
+  for (const [p, q] of segs) {
+    const a = key(p), b = key(q);
+    if (!parent.has(a)) parent.set(a, a);
+    if (!parent.has(b)) parent.set(b, b);
+    parent.set(find(a), find(b));
+    length += Math.hypot(q[0] - p[0], q[1] - p[1]);
+  }
+  const pieces = new Set([...parent.keys()].map(find)).size;
+  return {segs, length, pieces};
+}
+
+const stage = $('stage');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function boot() {
+  const T = THREE;
+  const renderer = new T.WebGLRenderer({antialias: true, alpha: true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  stage.prepend(renderer.domElement);
+  $('loading').remove();
+
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(32, 1, 0.1, 200);
+  const controls = new T.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.target.set(0, 0.35, 0);
+  controls.maxPolarAngle = Math.PI / 2 - 0.03;
+  controls.minDistance = 3;
+  controls.maxDistance = 40;
+
+  scene.add(new T.HemisphereLight(0xffffff, 0x60656c, 0.55));
+  const sun = new T.DirectionalLight(0xffffff, 0.62);
+  sun.position.set(-4, 7, 4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, {left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30});
+  sun.shadow.bias = -0.0006;
+  scene.add(sun);
+
+  const probe = document.createElement('i');
+  probe.hidden = true;
+  document.body.append(probe);
+  const css = name => { probe.style.color = `var(--${name})`; return new T.Color(getComputedStyle(probe).color); };
+  const mat = {
+    paper: new T.MeshStandardMaterial({roughness: 1}),
+    roof: new T.MeshStandardMaterial({roughness: .9, side: T.DoubleSide, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1}),
+    M: new T.MeshStandardMaterial({roughness: .6}), V: new T.MeshStandardMaterial({roughness: .6}), F: new T.MeshStandardMaterial({roughness: .6}),
+    ink: new T.MeshBasicMaterial(), wave: new T.MeshBasicMaterial(),
+    plane: new T.MeshBasicMaterial({transparent: true, opacity: .35, side: T.DoubleSide, depthWrite: false}),
+    grid: new T.LineBasicMaterial(), waveLine: new T.LineBasicMaterial(),
+    lM: new T.LineBasicMaterial(), lV: new T.LineBasicMaterial(), lF: new T.LineBasicMaterial(),
+    drop: new T.LineDashedMaterial({dashSize: .07, gapSize: .06}),
+  };
+  function paint() {
+    mat.paper.color = css('paper'); mat.roof.color = css('roof'); mat.ink.color = css('ink');
+    mat.wave.color = mat.waveLine.color = css('wave'); mat.plane.color = css('mint'); mat.grid.color = css('grid');
+    mat.M.color = mat.lM.color = css('ridge'); mat.V.color = mat.lV.color = css('valley'); mat.F.color = mat.lF.color = css('flat');
+    mat.drop.color = css('mute');
+  }
+  paint();
+  new MutationObserver(paint).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paint);
+
+  // The sheet of paper, with the triangle grid through the turtle's corners.
+  const xs = poly.flat().map(p => p[0]), ys = poly.flat().map(p => p[1]);
+  const R = Math.max(...xs.map(Math.abs), ...ys.map(Math.abs)) * S + 2.2;
+  const sheet = new T.Mesh(new T.PlaneGeometry(2 * R, 2 * R).rotateX(-Math.PI / 2), mat.paper);
+  sheet.receiveShadow = true;
+  scene.add(sheet);
+  const [x0, y0] = poly[0][0];
+  const gridPts = [];
+  const clip = (px, py, dx, dy) => {   // Liang-Barsky against the sheet
+    let lo = -1e9, hi = 1e9;
+    for (const [p, d] of [[px, dx], [py, dy]]) {
+      if (Math.abs(d) < 1e-12) { if (Math.abs(p) > R) return; continue; }
+      const a = (-R - p) / d, b = (R - p) / d;
+      lo = Math.max(lo, Math.min(a, b)); hi = Math.min(hi, Math.max(a, b));
+    }
+    if (lo < hi) gridPts.push(px + lo * dx, .001, py + lo * dy, px + hi * dx, .001, py + hi * dy);
+  };
+  const n = Math.ceil(2 * R * 60 / ROW) + 2;
+  for (let k = -n; k <= n; k++) clip(0, (y0 + k * ROW) * S, 1, 0);
+  for (let i = -2 * n; i <= 2 * n; i++) {
+    clip((x0 + i * 60) * S, y0 * S, .5, ROW / 60);
+    clip((x0 + i * 60) * S, y0 * S, -.5, ROW / 60);
+  }
+  const grid = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(gridPts, 3)), mat.grid);
+  scene.add(grid);
+
+  // The roof.
+  const pos = new Float32Array(tris.length * 9);
+  tris.forEach((tr, i) => tr.forEach((p, j) => pos.set([p[0] * S, p[2] * S, p[1] * S], (i * 3 + j) * 3)));
+  const baseY = pos.filter((_, k) => k % 3 === 1);
+  const roofGeo = new T.BufferGeometry();
+  roofGeo.setAttribute('position', new T.BufferAttribute(pos, 3));
+  const roof = new T.Mesh(roofGeo, mat.roof);
+  roof.castShadow = true;
+  scene.add(roof);
+
+  // Creases and eaves as thin tubes, re-aimed whenever the roof's height changes.
+  const cyl = new T.CylinderGeometry(1, 1, 1, 10, 1, true);
+  const up = new T.Vector3(0, 1, 0);
+  const tubes = [];
+  const aim = (m, a, b, r) => {
+    const d = new T.Vector3().subVectors(b, a), len = d.length();
+    m.visible = len > 1e-6;
+    if (!m.visible) return;
+    m.scale.set(r, len, r);
+    m.position.addVectors(a, b).multiplyScalar(.5);
+    m.quaternion.setFromUnitVectors(up, d.divideScalar(len));
+  };
+  const tube = (p, q, r, material) => { const m = new T.Mesh(cyl, material); scene.add(m); tubes.push({m, p, q, r}); };
+  D.arcs.forEach(a => tube(a.points[0], a.points[1], a.fold === 'F' ? .014 : .032, mat[a.fold]));
+  poly.forEach(p => p.forEach((q, i) => tube([...p[i ? i - 1 : p.length - 1], 0], [...q, 0], .022, mat.ink)));
+  const v3 = (p, s) => new T.Vector3(p[0] * S, (p[2] || 0) * S * s, p[1] * S);
+
+  // The skeleton on the paper, and dashed drops from the nodes down to it.
+  const floor = new T.Group();
+  for (const f of 'MVF') {
+    const pts = D.arcs.filter(a => a.fold === f).flatMap(a => a.points.flatMap(p => [p[0] * S, .002, p[1] * S]));
+    floor.add(new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(pts, 3)), mat['l' + f]));
+  }
+  const nodes = [...new Map(D.arcs.flatMap(a => a.points).filter(p => p[2] > 1e-9).map(p => [p[0] + ',' + p[1], p])).values()];
+  const dropGeo = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(new Float32Array(nodes.length * 6), 3));
+  const drops = new T.LineSegments(dropGeo, mat.drop);
+  floor.add(drops);
+  scene.add(floor);
+
+  // The wavefront: a mint plane, its outline on the roof, and its shadow on the paper.
+  const bw = (Math.max(...xs) - Math.min(...xs)) * S + 1.4, bd = (Math.max(...ys) - Math.min(...ys)) * S + 1.4;
+  const plane = new T.Mesh(new T.PlaneGeometry(bw, bd).rotateX(-Math.PI / 2), mat.plane);
+  plane.renderOrder = 2;
+  scene.add(plane);
+  const waveGroup = new T.Group();
+  scene.add(waveGroup);
+  const waveFloor = new T.LineSegments(new T.BufferGeometry(), mat.waveLine);
+  scene.add(waveFloor);
+
+  const state = {s: 1, t: $('t').value / 1000 * apex};
+  function update() {
+    const {s, t} = state;
+    for (let i = 0; i < baseY.length; i++) pos[i * 3 + 1] = baseY[i] * s;
+    roofGeo.attributes.position.needsUpdate = true;
+    roofGeo.computeVertexNormals();
+    tubes.forEach(({m, p, q, r}) => aim(m, v3(p, s), v3(q, s), r));
+    const arr = dropGeo.attributes.position.array;
+    nodes.forEach((p, i) => arr.set([p[0] * S, p[2] * S * s, p[1] * S, p[0] * S, 0, p[1] * S], i * 6));
+    dropGeo.attributes.position.needsUpdate = true;
+    drops.computeLineDistances();
+
+    const cut = section(t);
+    const on = t > 0 && cut.segs.length > 0;
+    plane.visible = on && s > 0;
+    plane.position.y = t * S * s;
+    waveGroup.clear();
+    waveFloor.visible = on;
+    if (on) {
+      cut.segs.forEach(([p, q]) => {
+        const m = new T.Mesh(cyl, mat.wave);
+        aim(m, v3([...p, t], s).add(new T.Vector3(0, .004, 0)), v3([...q, t], s).add(new T.Vector3(0, .004, 0)), .02);
+        waveGroup.add(m);
+      });
+      waveFloor.geometry.setAttribute('position', new T.Float32BufferAttribute(cut.segs.flatMap(([p, q]) => [p[0] * S, .003, p[1] * S, q[0] * S, .003, q[1] * S]), 3));
+    }
+    $('raise-out').textContent = Math.round(s * 100) + '%';
+    $('t-out').textContent = 't = ' + t.toFixed(1) + ' px';
+    $('t-note').textContent = t <= 0 ? `The wavefront starts as the turtle's outline, ${Math.round(perimeter)} px long.`
+      : !on ? 'Gone: the last piece shrank into the top ridge.'
+      : `${cut.pieces} ${cut.pieces === 1 ? 'piece' : 'pieces'}, ${Math.round(cut.length)} px long`;
+    $('raise').style.setProperty('--p', s * 100 + '%');
+    $('t').style.setProperty('--p', t / apex * 100 + '%');
+  }
+
+  // Views, framed to fit the turtle whatever the pane's shape.
+  const VIEWS = {persp: [0.38, 0.62, 0.68], top: [0, 1, 0.0008], side: [0, 0.1, 1]};
+  let view = 'persp', tween = null;
+  const fit = () => {
+    const vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+    return Math.max(3.8 / Math.tan(hf / 2), 2.6 / Math.tan(vf / 2));
+  };
+  function go(name, animate) {
+    view = name;
+    for (const k in VIEWS) $('view-' + k).setAttribute('aria-pressed', k === name);
+    const to = new T.Vector3(...VIEWS[name]).normalize().multiplyScalar(fit()).add(controls.target);
+    if (!animate || reduce) { camera.position.copy(to); tween = null; return; }
+    tween = {from: camera.position.clone(), to, start: performance.now(), dur: 700};
+  }
+  for (const k in VIEWS) $('view-' + k).addEventListener('click', () => go(k, true));
+  controls.addEventListener('start', () => {
+    tween = null;
+    view = null;
+    for (const k in VIEWS) $('view-' + k).setAttribute('aria-pressed', 'false');
+  });
+
+  const resize = () => {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    if (view) go(view, false);
+  };
+  const ro = new ResizeObserver(resize);
+  ro.observe(stage);
+
+  // Controls.
+  $('raise').addEventListener('input', e => { rise = null; state.s = e.target.value / 100; update(); });
+  $('t').addEventListener('input', e => { stopSweep(); state.t = e.target.value / 1000 * apex; update(); });
+  let sweep = null;
+  function stopSweep() { sweep = null; $('play').textContent = 'Sweep up'; }
+  $('play').addEventListener('click', () => {
+    if (sweep) return stopSweep();
+    if (state.t >= apex - 1e-6) state.t = 0;
+    sweep = {last: performance.now()};
+    $('play').textContent = 'Pause';
+  });
+  $('show-skel').addEventListener('change', e => { floor.visible = e.target.checked; });
+  $('show-grid').addEventListener('change', e => { grid.visible = e.target.checked; });
+
+  // The roof rises once on load.
+  let rise = reduce ? null : {start: performance.now(), dur: 1600};
+  if (rise) state.s = 0;
+  update();
+  resize();
+
+  const ease = x => x < .5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (rise) {
+      const x = Math.min(1, (now - rise.start) / rise.dur);
+      state.s = 1 - (1 - x) ** 3;
+      $('raise').value = Math.round(state.s * 100);
+      if (x >= 1) rise = null;
+      update();
+    }
+    if (sweep) {
+      state.t = Math.min(apex, state.t + (now - sweep.last) / 6000 * apex);
+      sweep.last = now;
+      $('t').value = Math.round(state.t / apex * 1000);
+      if (state.t >= apex) stopSweep();
+      update();
+    }
+    if (tween) {
+      const x = Math.min(1, (now - tween.start) / tween.dur);
+      camera.position.lerpVectors(tween.from, tween.to, ease(x));
+      if (x >= 1) tween = null;
+    }
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(frame);
+}
+
+if (window.THREE && THREE.OrbitControls) boot();
+else $('loading').textContent = "The 3D library didn't load. Check the connection and reload the page.";
+
+$('copy').addEventListener('click', async () => {
+  const b = $('copy');
+  try { await navigator.clipboard.writeText($('cmd').textContent); b.textContent = 'Copied'; }
+  catch { getSelection().selectAllChildren($('cmd')); b.textContent = 'Selected'; }
+  setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+});
+}
+</script>
+</body>
+</html>
