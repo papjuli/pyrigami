@@ -112,10 +112,36 @@ are valley folds. Thick dashed creases are skeleton creases folding against
 their default direction. Thin grey dashed lines are perpendiculars that stay
 unfolded.
 
+**Saving and opening polygons**
+
+**File ▸ Save polygons…** (Ctrl+Shift+S) saves the closed polygons and the
+grid to a JSON file. **File ▸ Open polygons…** (Ctrl+O) opens them again in
+place of what's drawn, and switches to their grid. Undo takes back the
+polygons, but not the grid. The file names the grid as the Grid box does, and
+lists each polygon's points, in canvas pixels at 100% with the paper's top
+left corner at (0, 0) and y pointing down:
+
+```json
+{
+  "format": "pyrigami polygons",
+  "version": 1,
+  "grid": "square",
+  "polygons": [
+    [[300, 200], [500, 200], [500, 400], [300, 400]],
+    [[600, 200], [700, 200], [650, 280]]
+  ]
+}
+```
+
+The coordinates are saved exactly, so points on the triangle grid stay on it.
+If the grid is left out, opening the file keeps the grid you're on. To use a
+file in a script, `src.polygon_file.load(path).polygons` gives the polygons
+as lists of `(x, y)` points, and `.grid` gives the grid.
+
 <!--
 **Saving**
 
-**Save as PDF/image…** (Ctrl+S) saves what the canvas shows as a PDF, PNG or
+**File ▸ Save as PDF/image…** (Ctrl+S) saves what the canvas shows as a PDF, PNG or
 SVG file. The files use 96 canvas pixels to the inch, so the default window
 prints at 10.9 × 8.2 in, which fits on letter or A4 paper turned sideways.
 Some printers may need to shrink it slightly to fit inside their margins. -->

@@ -49,8 +49,11 @@ canvas's starting size each way, so zoomed all the way out, to 25%, the
 canvas still shows only paper. Beyond its edge is grey, where the polygons
 and the creases still show, but not the fill or the grid.
 
-The save button saves what the canvas shows, as it shows it, as a PDF, PNG
-or SVG file to print (see canvas_export.py).
+The File menu saves the closed polygons to a file, with the grid, and opens
+them again, in place of the scene, which Undo takes back, switching to their
+grid (see polygon_file.py). It also
+saves what the canvas shows, as it shows it, as a PDF, PNG or SVG file to
+print (see canvas_export.py).
 
 Dependencies:
     pip install -r requirements.txt
@@ -70,6 +73,7 @@ from . import canvas_export
 from . import disk_packing
 from . import fold_and_cut
 from . import mountain_valley
+from . import polygon_file
 from .corridors import find_corridors
 from .geometry import (find_polygon_problem, group_holes, nesting_depths,
                        outside_frame, plane_bounds, point_in_polygon,
@@ -148,9 +152,13 @@ TRIANGLE_GRID = "triangle"
 # The triangle grid turned a quarter turn, so that one direction is vertical.
 VERTICAL_TRIANGLE_GRID = "triangle (vertical)"
 NO_GRID = "none"
+# The grids, by their names in the Grid box, which polygon files use too.
+GRIDS = (SQUARE_GRID, TRIANGLE_GRID, VERTICAL_TRIANGLE_GRID, NO_GRID)
 
 # The file types to save the drawing as, by their names in the save dialog.
 SAVE_TYPES = {"PDF": ".pdf", "PNG image": ".png", "SVG image": ".svg"}
+# The file type to save the polygons as, in the dialogs to save and open them.
+POLYGON_TYPES = [("Polygons", "*" + polygon_file.EXTENSION)]
 
 
 class PolygonApp:
@@ -161,12 +169,29 @@ class PolygonApp:
         toolbar = ttk.Frame(root)
         toolbar.pack(side=tk.TOP, fill=tk.X)
 
+        # A menu rather than buttons, as a button for each would make the
+        # toolbar wider than the canvas.
+        file_button = ttk.Menubutton(toolbar, text="File")
+        file_button.pack(side=tk.LEFT, padx=4, pady=4)
+        self.file_menu = tk.Menu(file_button, tearoff=0)
+        self.file_menu.add_command(label="Open polygons…",
+                                   accelerator="Ctrl+O",
+                                   command=self.open_polygons)
+        root.bind("<Control-o>", self.open_polygons)
+        self.file_menu.add_command(label="Save polygons…",
+                                   accelerator="Ctrl+Shift+S",
+                                   command=self.save_polygons)
+        root.bind("<Control-S>", self.save_polygons)  # Ctrl+Shift+S
+        self.file_menu.add_separator()
+        self.file_menu.add_command(label="Save as PDF/image…",
+                                   accelerator="Ctrl+S", command=self.save)
+        root.bind("<Control-s>", self.save)
+        file_button.configure(menu=self.file_menu)
+
         ttk.Label(toolbar, text="Grid:").pack(side=tk.LEFT, padx=(4, 0))
         self.grid_var = tk.StringVar(value=SQUARE_GRID)
         grid_box = ttk.Combobox(toolbar, textvariable=self.grid_var,
-                                values=(SQUARE_GRID, TRIANGLE_GRID,
-                                        VERTICAL_TRIANGLE_GRID, NO_GRID),
-                                state="readonly", width=16)
+                                values=GRIDS, state="readonly", width=16)
         grid_box.pack(side=tk.LEFT, padx=4, pady=4)
         grid_box.bind("<<ComboboxSelected>>", lambda _event: self.redraw())
 
@@ -204,11 +229,11 @@ class PolygonApp:
         root.bind("<Control-Z>", self.redo)  # Ctrl+Shift+Z
         ttk.Button(toolbar, text="Clear",
                    command=self.clear).pack(side=tk.LEFT, padx=4, pady=4)
-        ttk.Button(toolbar, text="Save as PDF/image…",
-                   command=self.save).pack(side=tk.LEFT, padx=4, pady=4)
-        root.bind("<Control-s>", self.save)
         # The save dialog starts with the file type saved last.
         self.save_type = tk.StringVar(root, value=next(iter(SAVE_TYPES)))
+        # The polygon file opened or saved last, for the dialogs to start
+        # with, or None.
+        self.polygons_path = None
 
         # The status bar is always two lines high, room enough for the
         # longest messages at the canvas's starting width, wrapped to fit.
@@ -694,6 +719,71 @@ class PolygonApp:
             messagebox.showerror("Could not save", str(e))
             return
         self.set_status(f"Saved {path}")
+
+    def polygons_dialog_start(self):
+        """The folder, or None, and the file name for the dialogs to open
+        or save polygons to start with: the file opened or saved last."""
+        if self.polygons_path is None:
+            return None, "polygons" + polygon_file.EXTENSION
+        return os.path.split(self.polygons_path)
+
+    def save_polygons(self, _event=None):
+        """Save the closed polygons to a file, with the grid, to open again
+        later (see polygon_file.py)."""
+        if not self.polygons:
+            self.set_status("There are no polygons to save: close a polygon "
+                            "first.")
+            return
+        directory, name = self.polygons_dialog_start()
+        path = filedialog.asksaveasfilename(
+            parent=self.root, title="Save polygons", filetypes=POLYGON_TYPES,
+            initialdir=directory, initialfile=name)
+        if not path:
+            return
+        # Some dialogs don't add the extension of the file type.
+        if not os.path.splitext(path)[1]:
+            path += polygon_file.EXTENSION
+        try:
+            polygon_file.save(path, self.polygons, self.grid_var.get())
+        except OSError as e:
+            messagebox.showerror("Could not save", str(e))
+            return
+        self.polygons_path = path
+        self.set_status(
+            f"Saved {len(self.polygons)} polygon(s) to {path}"
+            + (", without the unfinished one." if self.points else "."))
+
+    def open_polygons(self, _event=None):
+        """Open polygons saved to a file, in place of the scene, and switch
+        to the file's grid, if it names one. Undo takes the scene back, but
+        not the grid, which isn't part of the scene."""
+        if self.drag_target is not None or self.new_vertex_edge is not None:
+            return  # a key pressed in the middle of a drag
+        directory, name = self.polygons_dialog_start()
+        path = filedialog.askopenfilename(
+            parent=self.root, title="Open polygons", filetypes=POLYGON_TYPES,
+            initialdir=directory, initialfile=name)
+        if not path:
+            return
+        try:
+            polygons, grid = polygon_file.load(path)
+            if grid is not None and grid not in GRIDS:
+                raise ValueError(
+                    f"The file's polygons are on the {grid!r} grid, which "
+                    f"this app doesn't have. Its grids are "
+                    + ", ".join(map(repr, GRIDS)) + ".")
+        except (OSError, ValueError) as e:
+            messagebox.showerror("Could not open", str(e))
+            return
+        self.polygons_path = path
+        self.remember(f"opening {os.path.basename(path)}")
+        if grid is not None:
+            self.grid_var.set(grid)
+        self.polygons = polygons
+        self.points = []
+        self.hover = None
+        self.set_status(f"Opened {len(polygons)} polygon(s) from {path}.")
+        self.polygons_changed()
 
     def set_status(self, text):
         self.status.configure(text=text)
